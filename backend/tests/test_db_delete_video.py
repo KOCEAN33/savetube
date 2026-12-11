@@ -128,20 +128,21 @@ def _escape_cases(settings, tmp_path):
     delete through it would destroy."""
     root = settings.archive_root
     outside = tmp_path / "outside"
-    (outside / "keep").mkdir(parents=True)
-    (outside / "keep" / "keep.mkv").write_bytes(b"k")
-    (root / "B [UC2]").mkdir()
-    (root / "B [UC2]" / "videos").symlink_to(outside)
-    (root / "C [UC3]").mkdir()
-    (root / "C [UC3]" / "lives").symlink_to(root / "A [UC1]" / "lives")
+    for name in ("keep", "keep [v1]"):
+        (outside / name).mkdir(parents=True)
+        (outside / name / "keep.mkv").write_bytes(b"k")
+    (root / "B [UC1]").mkdir()
+    (root / "B [UC1]" / "videos").symlink_to(outside)
+    (root / "C [UC1]").mkdir()
+    (root / "C [UC1]" / "lives").symlink_to(root / "A [UC1]" / "lives")
     other = root / "A [UC1]" / "lives" / "2026-10-30 other [v9]"
     victims = {
         "channel_dir": ("A [UC1]", root / "A [UC1]"),
         "type_dir": ("A [UC1]/lives", root / "A [UC1]" / "lives"),
         "dotdot": ("A [UC1]/lives/..", root / "A [UC1]"),
         "absolute": (str(outside / "keep"), outside / "keep"),
-        "symlink_out": ("B [UC2]/videos/keep", outside / "keep"),
-        "symlink_in": ("C [UC3]/lives/2026-10-30 APEX [v1]", root / DIR),
+        "symlink_out": ("B [UC1]/videos/keep [v1]", outside / "keep [v1]"),
+        "symlink_in": ("C [UC1]/lives/2026-10-30 APEX [v1]", root / DIR),
         "other_video": ("A [UC1]/lives/2026-10-30 other [v9]", other),
         "originals": (".originals/v2/x", root / ".originals" / "v2" / "x"),
         "incoming": (".incoming/1/x", root / ".incoming" / "1" / "x"),

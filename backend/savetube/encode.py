@@ -35,7 +35,7 @@ from savetube.db.models import (
     VideoState,
 )
 from savetube.integrity import IntegrityFailed, Tools
-from savetube.jobs.replace import _merged_info, _swap, _write_info_json
+from savetube.jobs.replace import ReplaceFailed, _merged_info, _swap, _write_info_json
 from savetube.jobs.rows import LOG_TAIL_CHARS
 from savetube.logs import emit, human_bytes
 from savetube.storage import dir_size
@@ -523,14 +523,17 @@ async def _swap_in(
             watch = FormatWatch(video_id=job.video_id, started_at=None)
             session.add(watch)
         final = stored.with_name(f"{job.video_id}.mkv")
-        aside = await asyncio.to_thread(
-            _swap,
-            settings.archive_root,
-            job.video_id,
-            stored,
-            result,
-            keep_original=watch.original_path is None,
-        )
+        try:
+            aside = await asyncio.to_thread(
+                _swap,
+                settings.archive_root,
+                job.video_id,
+                stored,
+                result,
+                keep_original=watch.original_path is None,
+            )
+        except ReplaceFailed as e:
+            raise Rejected(str(e)) from None
         await audio.add(final, tools)
         merged = _merged_info(video.info or {}, {"video": checked.video}, final)
         _write_info_json(final.parent / f"{job.video_id}.info.json", merged)

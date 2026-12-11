@@ -187,6 +187,21 @@ async def test_the_mover_touches_nothing_while_staging_is_unmounted(settings, ca
 
 
 @pytest.mark.anyio
+async def test_the_mover_moves_a_video_of_a_channel_directory_that_starts_with_a_dot(settings):
+    staged = _staged_rows(settings)
+    _sql(
+        settings,
+        "UPDATE channel SET dir_name = '.hack [UC1]'",
+        "UPDATE video SET dir_path = '.hack [UC1]/videos/t [s1]' WHERE id = 's1'",
+    )
+
+    video = await _move(staged)
+
+    assert video.state is VideoState.COMPLETE
+    assert (settings.archive_root / ".hack [UC1]/videos/t [s1]/s1.mkv").is_file()
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(
     "case",
     [
@@ -209,18 +224,18 @@ async def test_the_mover_refuses_a_dir_path_that_is_not_the_videos_directory(
     outside = tmp_path / "outside"
     outside.mkdir()
     root = settings.archive_root
-    (root / "B [UC2]").mkdir(parents=True)
-    (root / "B [UC2]" / "videos").symlink_to(outside)
+    (root / "B [UC1]").mkdir(parents=True)
+    (root / "B [UC1]" / "videos").symlink_to(outside)
     (root / "A [UC1]" / "lives").mkdir(parents=True)
-    (root / "C [UC3]").mkdir()
-    (root / "C [UC3]" / "videos").symlink_to(root / "A [UC1]" / "lives")
+    (root / "C [UC1]").mkdir()
+    (root / "C [UC1]" / "videos").symlink_to(root / "A [UC1]" / "lives")
     dir_path = {
         "channel_dir": "A [UC1]",
         "type_dir": "A [UC1]/videos",
         "dotdot": "A [UC1]/../escaped",
         "absolute": str(outside / "s1"),
-        "symlink_out": "B [UC2]/videos/t [s1]",
-        "symlink_in": "C [UC3]/videos/t [s1]",
+        "symlink_out": "B [UC1]/videos/t [s1]",
+        "symlink_in": "C [UC1]/videos/t [s1]",
         "other_video": "A [UC1]/videos/t [s9]",
         "originals": ".originals/s1/x",
         "incoming": ".incoming/1/x",

@@ -116,7 +116,9 @@ async def move_staged(
     for video in videos:
         try:
             ready = contained(ready_root, video.id, 1)
-            final = video_dir_path(settings.archive_root, video.dir_path or "", video.id)
+            final = video_dir_path(
+                settings.archive_root, video.dir_path or "", video.id, video.channel_id
+            )
         except UnsafePath as e:
             emit(
                 log,

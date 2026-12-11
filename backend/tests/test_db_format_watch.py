@@ -449,6 +449,28 @@ async def test_the_original_of_a_manual_swap_goes_7_days_after_the_swap(settings
 
 
 @pytest.mark.anyio
+async def test_a_symlinked_originals_directory_is_refused_and_nothing_in_it_goes(settings, caplog):
+    import logging
+
+    until = NOW + timedelta(days=7)
+    _, aside = _kept_original(
+        settings,
+        watch_sql="UPDATE format_watch SET started_at = NULL,"
+        f" original_path = '.originals/v1/v1.mkv', original_until = '{until}'",
+    )
+    elsewhere = settings.archive_root.parent / "elsewhere"
+    aside.parent.parent.rename(elsewhere)
+    (settings.archive_root / ".originals").symlink_to(elsewhere)
+
+    with caplog.at_level(logging.WARNING, logger="savetube"):
+        await _watch_loop(settings, until + timedelta(minutes=1))
+
+    assert (elsewhere / "v1" / "v1.mkv").read_bytes() == b"recording"
+    [line] = _events(caplog, "video.path_refused")
+    assert _fields(line)["video"] == "v1"
+
+
+@pytest.mark.anyio
 async def test_the_end_of_a_watch_keeps_an_original_with_its_own_7_days(settings):
     # A pick that ran after the watch's 7 days swapped with a keep of its own.
     until = datetime.now(UTC) + timedelta(days=6)

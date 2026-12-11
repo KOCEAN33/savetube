@@ -10,6 +10,7 @@ after a swap outside an open watch."""
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -24,9 +25,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from savetube import audio, formats, integrity
 from savetube.config import Settings
+from savetube.containment import UnsafePath
 from savetube.db.models import EncodeJob, EncodeState, FormatWatch, Job, JobState, Video
+from savetube.logs import emit
 from savetube.storage import dir_size
 from savetube.watch import ORIGINAL_KEPT, is_open, media_path, originals_dir, probe_duration
+
+log = logging.getLogger(__name__)
 
 
 class ReplaceFailed(Exception):
@@ -172,7 +177,11 @@ def _swap(
     caller writes a new one."""
     aside = None
     if keep_original:
-        aside = originals_dir(archive_root, video_id) / stored.name
+        try:
+            aside = originals_dir(archive_root, video_id) / stored.name
+        except UnsafePath as e:
+            emit(log, logging.WARNING, "video.path_refused", video=video_id, reason=str(e))
+            raise ReplaceFailed("the originals path is refused") from None
         aside.parent.mkdir(parents=True, exist_ok=True)
         # A link left by a run cut off before its commit is the original.
         if not aside.exists():

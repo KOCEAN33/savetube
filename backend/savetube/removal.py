@@ -24,7 +24,7 @@ from savetube.db.models import (
 )
 from savetube.logs import emit, human_bytes
 from savetube.storage import dir_size
-from savetube.watch import ORIGINALS_DIR
+from savetube.watch import ORIGINALS_DIR, originals_dir
 
 log = logging.getLogger(__name__)
 
@@ -56,13 +56,12 @@ def _targets(settings: Settings, video: Video) -> list[Path]:
     """The video's directory in the tree, its kept original and its staged copy.
     Every path is checked before the caller removes any."""
     root = settings.archive_root
-    originals = root / ORIGINALS_DIR
     found = []
-    with _refusing(video.id, originals, video.id):
-        found.append(contained(originals, video.id, 1))
+    with _refusing(video.id, root / ORIGINALS_DIR, video.id):
+        found.append(originals_dir(root, video.id))
     if video.dir_path:
         with _refusing(video.id, root, video.dir_path):
-            found.append(video_dir_path(root, video.dir_path, video.id))
+            found.append(video_dir_path(root, video.dir_path, video.id, video.channel_id))
     if video.state is VideoState.STAGED and settings.ready_root is not None:
         with _refusing(video.id, settings.ready_root, video.id):
             found.append(contained(settings.ready_root, video.id, 1))

@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from savetube import cookies, formats, logs, membership
 from savetube.config import Settings
-from savetube.containment import checked_dir
+from savetube.containment import UnsafePath, checked_dir, contained
 from savetube.db.models import FormatWatch, Job, JobKind, JobState, Video, VideoState
 from savetube.integrity import IntegrityFailed, Tools
 from savetube.layout import LIVE_STATUSES, VideoType
@@ -346,9 +346,7 @@ async def end_watches(sessionmaker: async_sessionmaker, settings: Settings, now:
                 continue
             original = "none"
             if watch.original_path is not None and watch.original_until is None:
-                shutil.rmtree(
-                    originals_dir(settings.archive_root, watch.video_id), ignore_errors=True
-                )
+                _drop_original_dir(settings.archive_root, watch.video_id)
                 watch.original_path = None
                 original = "deleted"
             elif watch.original_path is not None:
@@ -374,7 +372,7 @@ async def drop_originals(
         for watch in due:
             if await replace_active(session, watch.video_id) is not None:
                 continue
-            shutil.rmtree(originals_dir(settings.archive_root, watch.video_id), ignore_errors=True)
+            _drop_original_dir(settings.archive_root, watch.video_id)
             watch.original_path = None
             watch.original_until = None
             emit(log, logging.INFO, "watch.original_deleted", video=watch.video_id)
@@ -382,4 +380,13 @@ async def drop_originals(
 
 
 def originals_dir(archive_root: Path, video_id: str) -> Path:
-    return archive_root / ORIGINALS_DIR / video_id
+    """The directory of the file a replace or a re-encode moved aside. Raises UnsafePath for
+    a video id that is not one plain name, or when `.originals` is a symlink."""
+    return contained(archive_root, f"{ORIGINALS_DIR}/{video_id}", 2)
+
+
+def _drop_original_dir(archive_root: Path, video_id: str) -> None:
+    try:
+        shutil.rmtree(originals_dir(archive_root, video_id), ignore_errors=True)
+    except UnsafePath as e:
+        emit(log, logging.WARNING, "video.path_refused", video=video_id, reason=str(e))

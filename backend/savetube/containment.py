@@ -18,8 +18,9 @@ class UnsafePath(ValueError):
 
 
 def contained(root: Path, rel: str, depth: int) -> Path:
-    """`root / rel`, raising UnsafePath unless `rel` is a relative path of exactly `depth`
-    parts without `..`, and no symlink on the way leads out of the plain path under `root`."""
+    """`root / rel` with `root` as the caller spells it, raising UnsafePath unless `rel` is a
+    relative path of exactly `depth` parts without `..`, and no symlink on the way leads out of
+    the plain path under `root`."""
     parts = PurePosixPath(rel)
     if parts.is_absolute() or ".." in parts.parts:
         raise UnsafePath("the path is absolute or holds '..'")
@@ -28,16 +29,24 @@ def contained(root: Path, rel: str, depth: int) -> Path:
     target = root.resolve() / parts
     if target.resolve() != target:
         raise UnsafePath("the path passes through a symlink")
-    return target
+    return root / parts
 
 
-def video_dir_path(root: Path, dir_path: str, video_id: str) -> Path:
-    """The directory `<channel>/<type>/<video>` that pipeline.store gives video `video_id`,
-    raising UnsafePath for any other path: another video's directory, a hidden top-level
-    directory such as `.incoming` or `.originals`, or a directory of the wrong depth."""
+def video_dir_path(root: Path, dir_path: str, video_id: str, channel_id: str) -> Path:
+    """The directory `<channel>/<type>/<video>` that pipeline.store gives video `video_id` of
+    channel `channel_id`, raising UnsafePath for any other path: another video's or channel's
+    directory, `.incoming` or `.originals` (neither ends in a channel id), or one of the wrong
+    depth. A channel directory name may start with a dot, so the channel part is checked by its
+    `[<channel id>]` suffix."""
+    if PurePosixPath(video_id).parts != (video_id,) or video_id in ("", ".", ".."):
+        raise UnsafePath("the video id is not one plain name")
     path = contained(root, dir_path, 3)
     channel, video_type, name = PurePosixPath(dir_path).parts
-    if channel.startswith(".") or video_type not in _TYPES or not name.endswith(f" [{video_id}]"):
+    if (
+        not channel.endswith(f" [{channel_id}]")
+        or video_type not in _TYPES
+        or not name.endswith(f" [{video_id}]")
+    ):
         raise UnsafePath("the path is not this video's directory")
     return path
 
@@ -48,7 +57,7 @@ def checked_dir(root: Path, video: Video) -> Path | None:
     if not video.dir_path:
         return None
     try:
-        return video_dir_path(root, video.dir_path, video.id)
+        return video_dir_path(root, video.dir_path, video.id, video.channel_id)
     except UnsafePath as e:
         emit(
             log,
