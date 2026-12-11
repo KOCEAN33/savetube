@@ -10,15 +10,19 @@ make check-db
 
 Tests that need ffmpeg use Homebrew `ffmpeg` and `ffprobe` on this Mac. Without them on PATH they skip.
 
-CI runs the whole suite, DB tests included: the `backend` job of `.github/workflows/test.yml` starts a `postgres:18` service container, production's major version, and installs ffmpeg from apt. With `CI=true` and `SAVETUBE_TEST_DATABASE_URL` unset, `conftest.py` stops the run with a usage error instead of skipping. `image.yml` calls `test.yml`, so a release builds no image unless both `test.yml` jobs, `backend` and `frontend`, pass on that commit. The suite takes about 25 minutes, serially.
+CI runs the whole suite, DB tests included: the `backend` job of `.github/workflows/test.yml` runs in `python:3.14-slim-trixie`, the production image's base, with Debian's ffmpeg as the image installs it, and starts a `postgres:18` service container, production's major version. With `CI=true` and `SAVETUBE_TEST_DATABASE_URL` unset, `conftest.py` stops the run with a usage error instead of skipping. `image.yml` calls `test.yml`, so a release builds no image unless both `test.yml` jobs, `backend` and `frontend`, pass on that commit. test_chart.py needs `helm` on PATH.
 
-To repeat the CI run locally, start a throwaway server on a free port, wait until it accepts TCP connections, and point the suite at it. `pg_isready` without `-h` checks the Unix socket, which answers while initdb's temporary server runs:
+Homebrew's ffmpeg is a newer major version than the image's, so a test that passes on this Mac can fail in CI: Debian's SVT-AV1 refuses frames under 64 pixels. To repeat the CI run locally, run the suite in the same base image against a throwaway server. `pg_isready` without `-h` checks the Unix socket, which answers while initdb's temporary server runs:
 
 ```sh
-docker run -d --name savetube-ci-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:18
+docker network create savetube-ci
+docker run -d --name savetube-ci-pg --network savetube-ci -e POSTGRES_PASSWORD=postgres postgres:18
 until docker exec savetube-ci-pg pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done
-CI=true SAVETUBE_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:<port>/postgres uv run --project backend pytest -q backend/tests
-docker rm -f savetube-ci-pg
+docker run --rm --network savetube-ci -v "$PWD":/src -w /src python:3.14-slim-trixie bash -c '
+  apt-get update && apt-get install -y --no-install-recommends ffmpeg && pip install uv &&
+  CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv SAVETUBE_TEST_DATABASE_URL=postgres://postgres:postgres@savetube-ci-pg:5432/postgres \
+  uv run --project backend pytest -q backend/tests'
+docker rm -f savetube-ci-pg && docker network rm savetube-ci
 ```
 
 DB tests live in `backend/tests/test_db_*.py`, with shared fixtures and helpers in `conftest.py`.

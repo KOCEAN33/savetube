@@ -770,7 +770,7 @@ def _larger_than_source(source, out, tmp_path):
             lambda s, o, t: _encode(s, o, codec="libx265"), None, None, "codec", id="video-codec"
         ),
         pytest.param(
-            lambda s, o, t: _encode(s, o, extra=["-s", "32x32"]),
+            lambda s, o, t: _encode(s, o, extra=["-s", "128x64"]),
             None,
             None,
             "resolution",

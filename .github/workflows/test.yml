@@ -14,27 +14,30 @@ permissions:
 jobs:
   # The DB-gated tests run against a throwaway Postgres of production's major version.
   # conftest fails the run when CI is set and SAVETUBE_TEST_DATABASE_URL is not.
+  # The job runs on the production image's base, so the ffmpeg tests use production's
+  # ffmpeg: Ubuntu's fails the Opus fixtures.
   backend:
     runs-on: ubuntu-latest
+    container: python:3.14-slim-trixie
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
     env:
-      SAVETUBE_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      SAVETUBE_TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
     steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends ffmpeg git make
       - uses: actions/checkout@v7
       # setup-uv publishes no major tag.
       - uses: astral-sh/setup-uv@v10.4.0
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # test_chart.py renders the chart with helm.
+      - uses: azure/setup-helm@v5
       - run: make lint
       - run: uv run --project backend pytest -q backend/tests
 
