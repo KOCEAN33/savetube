@@ -10,6 +10,16 @@ make check-db
 
 Tests that need ffmpeg use Homebrew `ffmpeg` and `ffprobe` on this Mac. Without them on PATH they skip.
 
+CI runs the whole suite, DB tests included: the `backend` job of `.github/workflows/test.yml` starts a `postgres:18` service container, production's major version, and installs ffmpeg from apt. With `CI=true` and `SAVETUBE_TEST_DATABASE_URL` unset, `conftest.py` stops the run with a usage error instead of skipping. `image.yml` calls `test.yml`, so a release builds no image unless the suite passes on that commit. The suite takes about 25 minutes, serially.
+
+To repeat the CI run locally, start a throwaway server on a free port and point the suite at it:
+
+```sh
+docker run -d --name savetube-ci-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:18
+CI=true SAVETUBE_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:<port>/postgres uv run --project backend pytest -q backend/tests
+docker rm -f savetube-ci-pg
+```
+
 DB tests live in `backend/tests/test_db_*.py`, with shared fixtures and helpers in `conftest.py`.
 
 ## Refactor guards

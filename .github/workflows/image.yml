@@ -16,9 +16,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The same jobs that gate develop, run again on the commit being released.
+  test:
+    uses: ./.github/workflows/test.yml
+
   # GitHub-hosted: the lab runs no self-hosted runner. The cluster pulls the
   # image through Harbor's ghcr.io pull-through cache.
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
