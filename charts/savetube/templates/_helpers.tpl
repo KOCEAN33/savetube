@@ -42,15 +42,24 @@ capabilities:
     {{- toYaml .Values.potProvider.resources | nindent 4 }}
 {{- end -}}
 
-{{/* Env every savetube container carries. */}}
+{{/* The database Secret of one process, a key under database. Takes a dict
+of the root context as "root" and the process as "process". */}}
+{{- define "savetube.databaseSecret" -}}
+{{- $db := .root.Values.database -}}
+{{- (get $db .process).existingSecret | default $db.existingSecret -}}
+{{- end -}}
+
+{{/* Env every savetube container carries. Takes the same dict as
+savetube.databaseSecret. */}}
 {{- define "savetube.dbEnv" -}}
+{{- $db := .root.Values.database -}}
 - name: SAVETUBE_LOG_LEVEL
-  value: {{ .Values.logLevel | quote }}
+  value: {{ .root.Values.logLevel | quote }}
 - name: SAVETUBE_DATABASE_URL
   valueFrom:
     secretKeyRef:
-      name: {{ .Values.database.existingSecret }}
-      key: {{ .Values.database.key }}
+      name: {{ include "savetube.databaseSecret" . }}
+      key: {{ (get $db .process).key | default $db.key }}
 {{- end -}}
 
 {{/* The cookie profiles, when cookies.existingSecret is set: every key
@@ -99,7 +108,6 @@ Both the claim and the mount are read-only, so the pod cannot write the tree. */
 
 {{/* Env for a container that downloads or reads the archive tree. */}}
 {{- define "savetube.archiveEnv" -}}
-{{ include "savetube.dbEnv" . }}
 {{ include "savetube.archiveRootEnv" . }}
 {{- if .Values.cookies.existingSecret }}
 {{ include "savetube.cookiesEnv" . }}

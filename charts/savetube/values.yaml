@@ -33,8 +33,11 @@ oidc:
   # there instead of through Cloudflare. Empty calls the issuer URL.
   internalUrl: http://zitadel.zitadel.svc:8080
   clientId: ""
-  # A value of the `groups` claim a user must hold. Empty admits any user the issuer lets through.
+  # A value of the `groups` claim a user must hold. Empty fails the render
+  # unless allowAnyUser is true.
   requiredGroup: ""
+  # true with an empty requiredGroup admits any user the issuer lets through.
+  allowAnyUser: false
   # Empty means a public client with PKCE only.
   clientSecret:
     existingSecret: ""
@@ -50,6 +53,23 @@ database:
   # postgres://savetube:<urlquery-escaped password>@postgres-pooler-rw.postgres.svc:5432/savetube
   existingSecret: savetube-db
   key: url
+  # Each process's own Secret and key, so each can log in as its own Postgres
+  # role. An empty field takes existingSecret or key above.
+  migrate:
+    existingSecret: ""
+    key: ""
+  web:
+    existingSecret: ""
+    key: ""
+  scheduler:
+    existingSecret: ""
+    key: ""
+  worker:
+    existingSecret: ""
+    key: ""
+  recorder:
+    existingSecret: ""
+    key: ""
 
 discord:
   # A Secret holding the webhook URL of the savetube Discord channel. The

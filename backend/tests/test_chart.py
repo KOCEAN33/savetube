@@ -23,16 +23,20 @@ VALUES = {
 }
 
 
-def render(values: dict = VALUES, release: str = "savetube") -> list[dict]:
+def helm_template(values: dict, release: str = "savetube") -> subprocess.CompletedProcess:
     helm = shutil.which("helm") or pytest.fail("helm is not installed")
-    out = subprocess.run(
+    return subprocess.run(
         [helm, "template", release, str(CHART), "--namespace", "savetube-prod", "-f", "-"],
         input=yaml.safe_dump(values),
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
-    return [d for d in yaml.safe_load_all(out) if d]
+    )
+
+
+def render(values: dict = VALUES, release: str = "savetube") -> list[dict]:
+    out = helm_template(values, release)
+    assert out.returncode == 0, out.stderr
+    return [d for d in yaml.safe_load_all(out.stdout) if d]
 
 
 def one(docs: list[dict], kind: str, name: str) -> dict:
@@ -384,3 +388,60 @@ def test_no_staging_claim_renders_no_staging():
         spec = pod_spec(obj)
         assert "staging" not in {v["name"] for v in spec.get("volumes", [])}, role
         assert "staging-owner" not in {c["name"] for c in spec.get("initContainers", [])}, role
+
+
+def test_an_empty_required_group_fails_the_render_unless_any_user_is_allowed_outright():
+    out = helm_template(VALUES | {"oidc": {"clientId": "391734900258046999"}})
+    assert out.returncode != 0
+    assert "oidc.requiredGroup" in out.stderr and "oidc.allowAnyUser" in out.stderr
+
+    w = workloads(
+        render(VALUES | {"oidc": {"clientId": "391734900258046999", "allowAnyUser": True}})
+    )
+    (web,) = pod_spec(w["web"])["containers"]
+    env = {e["name"]: e.get("value") for e in web["env"]}
+    assert env["SAVETUBE_OIDC_ALLOW_ANY_USER"] == "true"
+    assert "SAVETUBE_OIDC_REQUIRED_GROUP" not in env
+    for role in ("scheduler", "worker", "recorder"):
+        names = [e["name"] for c in pod_spec(w[role])["containers"] for e in c.get("env", [])]
+        assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in names, role
+
+
+def test_a_required_group_renders_no_any_user_switch():
+    (web,) = pod_spec(one(render(), "Deployment", "savetube-web"))["containers"]
+    assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in [e["name"] for e in web["env"]]
+
+
+def database_refs(docs: list[dict]) -> dict[str, dict]:
+    """Each savetube process's SAVETUBE_DATABASE_URL secretKeyRef, by process."""
+    w = workloads(docs)
+    containers = {
+        "migrate": pod_spec(w["scheduler"])["initContainers"],
+        "web": pod_spec(w["web"])["containers"],
+        "scheduler": pod_spec(w["scheduler"])["containers"],
+        "worker": pod_spec(w["worker"])["containers"],
+        "recorder": pod_spec(w["recorder"])["containers"],
+    }
+    refs = {}
+    for name, found in containers.items():
+        (c,) = [c for c in found if c["name"] == name]
+        env = {e["name"]: e for e in c["env"]}
+        refs[name] = env["SAVETUBE_DATABASE_URL"]["valueFrom"]["secretKeyRef"]
+    return refs
+
+
+def test_every_process_reads_the_one_database_secret_by_default():
+    refs = database_refs(render())
+    assert refs == dict.fromkeys(
+        ["migrate", "web", "scheduler", "worker", "recorder"], {"name": "savetube-db", "key": "url"}
+    )
+
+
+@pytest.mark.parametrize("process", ["migrate", "web", "scheduler", "worker", "recorder"])
+def test_a_process_can_take_its_own_database_secret(process):
+    values = VALUES | {
+        "database": {process: {"existingSecret": f"savetube-db-{process}", "key": "uri"}}
+    }
+    refs = database_refs(render(values))
+    assert refs.pop(process) == {"name": f"savetube-db-{process}", "key": "uri"}
+    assert all(ref == {"name": "savetube-db", "key": "url"} for ref in refs.values()), refs

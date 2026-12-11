@@ -71,7 +71,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["migrate"]
           env:
-            {{- include "savetube.dbEnv" . | nindent 12 }}
+            {{- include "savetube.dbEnv" (dict "root" . "process" "migrate") | nindent 12 }}
           securityContext:
             {{- include "savetube.containerSecurityContext" . | nindent 12 }}
           volumeMounts:
@@ -93,6 +93,7 @@ spec:
               containerPort: 8082
           {{- include "savetube.livenessProbe" . | nindent 10 }}
           env:
+            {{- include "savetube.dbEnv" (dict "root" . "process" "scheduler") | nindent 12 }}
             {{- include "savetube.archiveEnv" . | nindent 12 }}
             {{- include "savetube.stagingEnv" . | nindent 12 }}
             - name: SAVETUBE_NAMESPACE

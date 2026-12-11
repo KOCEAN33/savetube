@@ -73,7 +73,7 @@ spec:
             - name: metrics
               containerPort: 9090
           env:
-            {{- include "savetube.dbEnv" . | nindent 12 }}
+            {{- include "savetube.dbEnv" (dict "root" . "process" "web") | nindent 12 }}
             {{- include "savetube.archiveRootEnv" . | nindent 12 }}
             - name: SAVETUBE_NAMESPACE
               valueFrom:
@@ -91,9 +91,14 @@ spec:
             {{- end }}
             - name: SAVETUBE_OIDC_CLIENT_ID
               value: {{ required "oidc.clientId is required" .Values.oidc.clientId | quote }}
-            {{- with .Values.oidc.requiredGroup }}
+            {{- if .Values.oidc.requiredGroup }}
             - name: SAVETUBE_OIDC_REQUIRED_GROUP
-              value: {{ . | quote }}
+              value: {{ .Values.oidc.requiredGroup | quote }}
+            {{- else if .Values.oidc.allowAnyUser }}
+            - name: SAVETUBE_OIDC_ALLOW_ANY_USER
+              value: "true"
+            {{- else }}
+            {{- fail "oidc.requiredGroup is empty, which admits any user the issuer lets through: set it, or set oidc.allowAnyUser: true" }}
             {{- end }}
             {{- if .Values.oidc.clientSecret.existingSecret }}
             - name: SAVETUBE_OIDC_CLIENT_SECRET

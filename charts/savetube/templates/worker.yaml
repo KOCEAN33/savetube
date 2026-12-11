@@ -39,6 +39,7 @@ spec:
               containerPort: 8081
           {{- include "savetube.livenessProbe" . | nindent 10 }}
           env:
+            {{- include "savetube.dbEnv" (dict "root" . "process" "worker") | nindent 12 }}
             {{- include "savetube.archiveEnv" . | nindent 12 }}
             {{- include "savetube.stagingEnv" . | nindent 12 }}
           securityContext:

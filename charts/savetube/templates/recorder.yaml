@@ -40,6 +40,7 @@ spec:
               # Replaced with `record --job-id <id>` on each Job.
               args: ["record"]
               env:
+                {{- include "savetube.dbEnv" (dict "root" . "process" "recorder") | nindent 16 }}
                 {{- include "savetube.archiveEnv" . | nindent 16 }}
               securityContext:
                 {{- include "savetube.containerSecurityContext" . | nindent 16 }}
