@@ -30,15 +30,20 @@ class Settings(BaseSettings):
     # from here, never from request headers.
     public_url: str = "http://127.0.0.1:8000"
     session_secret: SecretStr = SecretStr("")
-    session_max_age: int = 7 * 24 * 3600
+    # Seconds from login until the session ends. Also the longest a user
+    # removed from the required group keeps access, because the session holds
+    # the groups read at login.
+    session_max_age: int = 24 * 3600
 
     oidc_issuer: str = "https://auth.hiriri.com"
     oidc_client_id: str = ""
     # Unset means a public client with PKCE only.
     oidc_client_secret: SecretStr | None = None
-    # A value of the Zitadel `groups` claim. Unset admits any user the issuer
-    # lets through.
+    # A value of the Zitadel `groups` claim. The web role refuses to start
+    # without it unless oidc_allow_any_user admits every user the issuer lets
+    # through.
     oidc_required_group: str | None = None
+    oidc_allow_any_user: bool = False
     # The issuer's in-cluster address, such as http://zitadel.zitadel.svc:8080.
     # The backend's own calls to the issuer go there, with the issuer's Host
     # header. Unset calls the issuer URL.
@@ -67,12 +72,25 @@ class Settings(BaseSettings):
             raise ValueError("SAVETUBE_DATABASE_URL must start with postgres:// or postgresql://")
         return v
 
+    @field_validator("oidc_required_group")
+    @classmethod
+    def _group(cls, v: str | None) -> str | None:
+        return v.strip() or None if v is not None else None
+
     @field_validator("log_level")
     @classmethod
     def _level(cls, v: str) -> str:
         if v.upper() not in ("DEBUG", "INFO", "WARNING", "ERROR"):
             raise ValueError("SAVETUBE_LOG_LEVEL must be DEBUG, INFO, WARNING or ERROR")
         return v.upper()
+
+    def check_web(self) -> None:
+        """Raises ValueError when the web role would admit every user by omission."""
+        if self.oidc_required_group is None and not self.oidc_allow_any_user:
+            raise ValueError(
+                "SAVETUBE_OIDC_REQUIRED_GROUP is not set: set it to the group a user"
+                " needs, or set SAVETUBE_OIDC_ALLOW_ANY_USER=true to admit every user"
+            )
 
     @property
     def sqlalchemy_url(self) -> str:

@@ -113,6 +113,7 @@ def install(app: FastAPI, settings: Settings) -> None:
         https_only=public_url.startswith("https://"),
     )
 
+    app.state.oidc_required_group = settings.oidc_required_group
     router = APIRouter(prefix="/auth", include_in_schema=False)
 
     @router.get("/login")
@@ -194,7 +195,15 @@ def current_user(request: Request) -> User:
     data = request.session.get(SESSION_USER)
     if not data:
         raise HTTPException(status_code=401, detail="not logged in")
-    return User.model_validate(data)
+    user = User.model_validate(data)
+    required = request.app.state.oidc_required_group
+    # The session keeps the groups read at login, so this catches a group
+    # required only after that login. The login refuses a user without it.
+    if required is not None and required not in user.groups:
+        emit(log, logging.WARNING, "auth.refused", sub=user.sub, lacks=required)
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="not logged in")
+    return user
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

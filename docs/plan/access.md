@@ -7,6 +7,9 @@
 - A client secret is optional. Unset means a public client, a Zitadel Web application with authentication method `None`.
 - Zitadel project `savetube`, application `savetube`, role `savetube-admin`. A project of its own, because savetube writes `tank/youtube` and an `internal` grant must not pass its login (homelab-platform `docs/zitadel-oidc-setup.md`).
 - `SAVETUBE_OIDC_REQUIRED_GROUP` checks the flat `groups` claim the `groupsClaim` Action writes, read from the userinfo endpoint. A user without the group gets 403 and no session.
+- The web role refuses to start, exit 1 with the reason on stderr, when `SAVETUBE_OIDC_REQUIRED_GROUP` is unset or blank, unless `SAVETUBE_OIDC_ALLOW_ANY_USER=true` admits every user the issuer lets through. The chart values are `oidc.requiredGroup` and `oidc.allowAnyUser`.
+- The session holds the groups read at login. Every `/api/*` request checks them against `SAVETUBE_OIDC_REQUIRED_GROUP` and answers 401 and clears the session when the group is missing, so a group required after a login takes effect at once.
+- A session ends `SAVETUBE_SESSION_MAX_AGE` seconds (1 day) after its login: only a login writes the session, so the cookie's signed timestamp is the login time. That is also the longest a user removed from the group in Zitadel keeps access. No userinfo recheck runs, because the session holds no access token.
 - Redirect URI `https://savetube.lab.hiriri.com/auth/callback`. Post Logout URI `https://savetube.lab.hiriri.com/`. Logout is a POST that clears the session and sends the browser to `end_session` with `client_id`.
 - Redirect URIs and the cookie's Secure flag come from `SAVETUBE_PUBLIC_URL`. Uvicorn runs with proxy headers off, so no forwarded header is trusted.
 - `/api/*` answers 401 without a session. `/healthz`, the static bundle, and the metrics port need none.

@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import pytest
 
 from savetube.config import Settings
@@ -39,3 +43,36 @@ def test_log_level_defaults_to_info_and_reads_any_case():
     assert Settings(log_level="debug").log_level == "DEBUG"
     with pytest.raises(ValueError):
         Settings(log_level="loud")
+
+
+@pytest.mark.parametrize("group", [None, "", "  "])
+def test_web_refuses_to_start_without_a_required_group(group):
+    with pytest.raises(ValueError) as e:
+        Settings(oidc_required_group=group).check_web()
+    assert "SAVETUBE_OIDC_REQUIRED_GROUP" in str(e.value)
+    assert "SAVETUBE_OIDC_ALLOW_ANY_USER" in str(e.value)
+
+
+def test_web_starts_with_a_required_group():
+    Settings(oidc_required_group="savetube-admin").check_web()
+
+
+def test_web_starts_without_a_group_when_any_user_is_allowed(monkeypatch):
+    monkeypatch.setenv("SAVETUBE_OIDC_ALLOW_ANY_USER", "true")
+    Settings(_env_file=None, oidc_required_group=None).check_web()
+
+
+def test_web_command_exits_with_the_reason_and_no_traceback(tmp_path):
+    # Outside the backend directory, so no developer .env fills the group in.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SAVETUBE_")}
+    r = subprocess.run(
+        [sys.executable, "-c", "import savetube; savetube.main()", "web"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 1
+    assert "SAVETUBE_OIDC_REQUIRED_GROUP" in r.stderr
+    assert "Traceback" not in r.stderr

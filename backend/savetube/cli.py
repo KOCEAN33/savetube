@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import logging
+import sys
 
 from prometheus_client import start_http_server
 
@@ -18,6 +19,10 @@ def _web(args: argparse.Namespace) -> None:
     import uvicorn
 
     settings = get_settings()
+    try:
+        settings.check_web()
+    except ValueError as e:
+        sys.exit(str(e))
     start_http_server(settings.metrics_port)
     logs.emit(log, logging.INFO, "web.start", port=args.port)
     # proxy_headers off: redirect URIs come from SAVETUBE_PUBLIC_URL, so no

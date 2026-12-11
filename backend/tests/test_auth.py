@@ -12,7 +12,7 @@ from joserfc.jwk import RSAKey
 
 from savetube.config import Settings
 from savetube.web.app import create_app
-from savetube.web.auth import InternalRoute
+from savetube.web.auth import SESSION_COOKIE, InternalRoute
 
 ISSUER = "https://issuer.test"
 INTERNAL = "http://zitadel.test:8080"
@@ -88,6 +88,7 @@ def _client(
     required_group: str | None = "savetube-admin",
     internal_url: str | None = None,
     raise_server_exceptions: bool = True,
+    allow_any_user: bool = False,
 ) -> TestClient:
     settings = Settings(
         public_url="http://testserver",
@@ -95,6 +96,7 @@ def _client(
         oidc_issuer=ISSUER,
         oidc_client_id=CLIENT_ID,
         oidc_required_group=required_group,
+        oidc_allow_any_user=allow_any_user,
         oidc_internal_url=internal_url,
     )
     return TestClient(create_app(settings), raise_server_exceptions=raise_server_exceptions)
@@ -178,11 +180,32 @@ def test_user_without_required_group_is_refused(issuer):
         assert client.get("/api/me").status_code == 401
 
 
-def test_no_required_group_admits_any_issued_user(issuer):
-    with _client(required_group=None) as client:
+def test_allowing_any_user_admits_a_user_without_groups(issuer):
+    with _client(required_group=None, allow_any_user=True) as client:
         r, _ = _login(client, issuer, [])
         assert r.status_code == 303
         assert client.get("/api/me").json()["groups"] == []
+
+
+def test_session_minted_without_the_group_is_refused_once_the_group_is_required(issuer):
+    with _client(required_group=None, allow_any_user=True) as before:
+        _login(before, issuer, ["internal-viewer"])
+        cookie = before.cookies[SESSION_COOKIE]
+    with _client() as after:
+        after.cookies.set(SESSION_COOKIE, cookie)
+        r = after.get("/api/me")
+        assert r.status_code == 401
+        # The refusal also ends the session in the browser.
+        assert r.headers["set-cookie"].startswith(f"{SESSION_COOKIE}=null;")
+
+
+def test_session_holding_the_group_survives_a_restart(issuer):
+    with _client() as before:
+        _login(before, issuer, ["savetube-admin"])
+        cookie = before.cookies[SESSION_COOKIE]
+    with _client() as after:
+        after.cookies.set(SESSION_COOKIE, cookie)
+        assert after.get("/api/me").json()["sub"] == "u1"
 
 
 def test_callback_with_forged_state_is_rejected(issuer, caplog):
