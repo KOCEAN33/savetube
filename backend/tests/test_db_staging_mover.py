@@ -87,7 +87,7 @@ def _staged_rows(settings, *, waited="2 hours", files=True, extra=()):
         "INSERT INTO channel (id, name, dir_name) VALUES ('UC1', 'A', 'A [UC1]')",
         "INSERT INTO video (id, channel_id, type, title, state, dir_path, size_bytes,"
         " completed_at) VALUES ('s1', 'UC1', 'videos', 't', 'staged',"
-        f" 'A [UC1]/videos/s1', 10, now() - interval '{waited}')",
+        f" 'A [UC1]/videos/t [s1]', 10, now() - interval '{waited}')",
         *extra,
     )
     return staged
@@ -114,7 +114,7 @@ async def test_the_mover_moves_staged_videos_into_the_tree_after_an_idle_hour(se
         video = await _move(staged)
 
     assert video.state is VideoState.COMPLETE
-    assert (settings.archive_root / "A [UC1]/videos/s1/s1.mkv").read_bytes() == b"x" * 10
+    assert (settings.archive_root / "A [UC1]/videos/t [s1]/s1.mkv").read_bytes() == b"x" * 10
     assert not (staged.staging_root / "ready" / "s1").exists()
     assert list(settings.incoming_root.iterdir()) == []
     [start] = _events(caplog, "staging.move")
@@ -150,7 +150,7 @@ async def test_the_mover_waits_while_the_batch_is_small(settings, waited, extra)
 @pytest.mark.anyio
 async def test_the_mover_finishes_a_move_cut_off_after_the_rename(settings):
     staged = _staged_rows(settings, files=False)
-    final = settings.archive_root / "A [UC1]/videos/s1"
+    final = settings.archive_root / "A [UC1]/videos/t [s1]"
     final.mkdir(parents=True)
     (final / "s1.mkv").write_bytes(b"x" * 10)
 
@@ -187,35 +187,55 @@ async def test_the_mover_touches_nothing_while_staging_is_unmounted(settings, ca
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("case", ["channel_dir", "type_dir", "dotdot", "absolute", "symlink"])
-async def test_the_mover_refuses_a_dir_path_that_is_not_one_video_directory(
+@pytest.mark.parametrize(
+    "case",
+    [
+        "channel_dir",
+        "type_dir",
+        "dotdot",
+        "absolute",
+        "symlink_out",
+        "symlink_in",
+        "other_video",
+        "originals",
+        "incoming",
+    ],
+)
+async def test_the_mover_refuses_a_dir_path_that_is_not_the_videos_directory(
     settings, tmp_path, caplog, case
 ):
     import logging
 
     outside = tmp_path / "outside"
     outside.mkdir()
-    linked = settings.archive_root / "B [UC2]"
-    linked.mkdir(parents=True)
-    (linked / "videos").symlink_to(outside)
+    root = settings.archive_root
+    (root / "B [UC2]").mkdir(parents=True)
+    (root / "B [UC2]" / "videos").symlink_to(outside)
+    (root / "A [UC1]" / "lives").mkdir(parents=True)
+    (root / "C [UC3]").mkdir()
+    (root / "C [UC3]" / "videos").symlink_to(root / "A [UC1]" / "lives")
     dir_path = {
         "channel_dir": "A [UC1]",
         "type_dir": "A [UC1]/videos",
         "dotdot": "A [UC1]/../escaped",
         "absolute": str(outside / "s1"),
-        "symlink": "B [UC2]/videos/s1",
+        "symlink_out": "B [UC2]/videos/t [s1]",
+        "symlink_in": "C [UC3]/videos/t [s1]",
+        "other_video": "A [UC1]/videos/t [s9]",
+        "originals": ".originals/s1/x",
+        "incoming": ".incoming/1/x",
     }[case]
     staged = _staged_rows(settings)
     _sql(settings, f"UPDATE video SET dir_path = '{dir_path}' WHERE id = 's1'")
+    before = sorted(root.rglob("*"))
 
     with caplog.at_level(logging.INFO, logger="savetube"):
         video = await _move(staged)
 
     assert video.state is VideoState.STAGED
     assert (staged.staging_root / "ready" / "s1" / "s1.mkv").is_file()
-    assert list(outside.iterdir()) == [] and not (settings.archive_root.parent / "escaped").exists()
-    assert not (settings.archive_root / "A [UC1]").exists()
-    assert not settings.incoming_root.exists()
+    assert sorted(root.rglob("*")) == before
+    assert list(outside.iterdir()) == [] and not (root / "escaped").exists()
     [line] = _events(caplog, "staging.refused")
     assert _fields(line)["video"] == "s1"
 

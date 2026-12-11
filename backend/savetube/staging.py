@@ -17,10 +17,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from savetube import watch
 from savetube.config import Settings
+from savetube.containment import UnsafePath, contained, video_dir_path
 from savetube.db.models import Video, VideoState
 from savetube.limits import running
 from savetube.logs import emit, error_text, human_bytes, human_duration
-from savetube.removal import UnsafePath, contained
 from savetube.storage import disk_usage
 
 log = logging.getLogger(__name__)
@@ -116,7 +116,7 @@ async def move_staged(
     for video in videos:
         try:
             ready = contained(ready_root, video.id, 1)
-            final = contained(settings.archive_root, video.dir_path or "", 3)
+            final = video_dir_path(settings.archive_root, video.dir_path or "", video.id)
         except UnsafePath as e:
             emit(
                 log,

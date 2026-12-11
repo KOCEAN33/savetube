@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from savetube import cookies, formats, logs, membership
 from savetube.config import Settings
+from savetube.containment import checked_dir
 from savetube.db.models import FormatWatch, Job, JobKind, JobState, Video, VideoState
 from savetube.integrity import IntegrityFailed, Tools
 from savetube.layout import LIVE_STATUSES, VideoType
@@ -81,9 +82,10 @@ async def start(session: AsyncSession, video: Video, now: datetime) -> None:
 def media_path(archive_root: Path, video: Video) -> Path | None:
     """The stored media file, `<video dir>/<video id>.<ext>`."""
     ext = (video.info or {}).get("ext")
-    if not video.dir_path or not ext:
+    directory = checked_dir(archive_root, video)
+    if directory is None or not ext:
         return None
-    return archive_root / video.dir_path / f"{video.id}.{ext}"
+    return directory / f"{video.id}.{ext}"
 
 
 def probe_duration(path: Path, tools: Tools) -> float | None:

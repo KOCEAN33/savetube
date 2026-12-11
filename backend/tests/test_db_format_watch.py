@@ -649,7 +649,7 @@ async def _move_staged_vod(settings, *, upload_date, info):
         "INSERT INTO channel (id, name, dir_name) VALUES ('UC1', 'A', 'A [UC1]')",
         "INSERT INTO video (id, channel_id, type, title, state, live_status, dir_path,"
         " size_bytes, completed_at, upload_date, info) VALUES ('s1', 'UC1', 'lives', 't',"
-        " 'staged', 'was_live', 'A [UC1]/lives/s1', 1, now() - interval '2 hours',"
+        " 'staged', 'was_live', 'A [UC1]/lives/s1 [s1]', 1, now() - interval '2 hours',"
         f" {upload_date}, CAST('{json.dumps(info)}' AS jsonb))",
     )
     assert _sql_rows(settings, "SELECT video_id FROM format_watch") == []

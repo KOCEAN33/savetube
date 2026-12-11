@@ -5,12 +5,14 @@ import asyncio
 import contextlib
 import logging
 import shutil
-from pathlib import Path, PurePosixPath
+from collections.abc import Generator
+from pathlib import Path
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from savetube.config import Settings
+from savetube.containment import UnsafePath, contained, video_dir_path
 from savetube.db.models import (
     EncodeJob,
     EncodeState,
@@ -33,28 +35,10 @@ class NotDeletable(Exception):
     """The video has no stored files to delete, or something writes them now."""
 
 
-class UnsafePath(ValueError):
-    """A stored path that does not name one plain directory of the expected depth below its root."""
-
-
-def contained(root: Path, rel: str, depth: int) -> Path:
-    """`root / rel`, raising UnsafePath unless `rel` is a relative path of exactly `depth`
-    parts without `..`, and no symlink on the way leads out of the plain path under `root`.
-    A row's `dir_path` steers deletes and moves, so the path is checked, not trusted."""
-    parts = PurePosixPath(rel)
-    if parts.is_absolute() or ".." in parts.parts:
-        raise UnsafePath("the path is absolute or holds '..'")
-    if len(parts.parts) != depth:
-        raise UnsafePath(f"the path does not have {depth} parts")
-    target = root.resolve() / parts
-    if target.resolve() != target:
-        raise UnsafePath("the path passes through a symlink")
-    return target
-
-
-def _inside(root: Path, rel: str, depth: int, video_id: str) -> Path:
+@contextlib.contextmanager
+def _refusing(video_id: str, root: Path, rel: str) -> Generator[None]:
     try:
-        return contained(root, rel, depth)
+        yield
     except UnsafePath as e:
         emit(
             log,
@@ -72,11 +56,16 @@ def _targets(settings: Settings, video: Video) -> list[Path]:
     """The video's directory in the tree, its kept original and its staged copy.
     Every path is checked before the caller removes any."""
     root = settings.archive_root
-    found = [_inside(root / ORIGINALS_DIR, video.id, 1, video.id)]
+    originals = root / ORIGINALS_DIR
+    found = []
+    with _refusing(video.id, originals, video.id):
+        found.append(contained(originals, video.id, 1))
     if video.dir_path:
-        found.append(_inside(root, video.dir_path, 3, video.id))
+        with _refusing(video.id, root, video.dir_path):
+            found.append(video_dir_path(root, video.dir_path, video.id))
     if video.state is VideoState.STAGED and settings.ready_root is not None:
-        found.append(_inside(settings.ready_root, video.id, 1, video.id))
+        with _refusing(video.id, settings.ready_root, video.id):
+            found.append(contained(settings.ready_root, video.id, 1))
     return found
 
 

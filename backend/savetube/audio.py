@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from savetube.containment import checked_dir
 from savetube.db.models import STREAMS_ONLY, Job, JobKind, JobState, Video, VideoState
 from savetube.integrity import IntegrityFailed, Tools, verify_recording
 from savetube.logs import emit, error_text, human_bytes
@@ -124,7 +125,10 @@ def _recorded():
 def _media(archive_root: Path, video: Video) -> Path:
     # Files in a video directory are named `<video id>.<ext>` (layout.OUTTMPL).
     ext = (video.stream_info or {}).get("ext")
-    media = archive_root / video.dir_path / f"{video.id}.{ext}"
+    directory = checked_dir(archive_root, video)
+    if directory is None:
+        raise AudioFailed("stored path refused")
+    media = directory / f"{video.id}.{ext}"
     if not ext or not media.is_file():
         raise AudioFailed("video file not found")
     return media
@@ -162,7 +166,6 @@ async def backfill(
     verb = "would extract" if dry_run else "extracted"
     counts = {"extracted": 0, "skipped": 0, "failed": 0}
     for video in videos:
-        directory = archive_root / video.dir_path
         try:
             media = _media(archive_root, video)
             present = _present(media)
@@ -175,7 +178,7 @@ async def backfill(
                 async with sessionmaker() as session:
                     row = await session.get(Video, video.id)
                     # store() counts every file in the directory.
-                    row.size_bytes = dir_size(directory)
+                    row.size_bytes = dir_size(media.parent)
                     await session.commit()
         except Skipped as e:
             counts["skipped"] += 1

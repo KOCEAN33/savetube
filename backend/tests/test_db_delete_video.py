@@ -124,25 +124,49 @@ def test_delete_refuses_a_directory_outside_the_archive_root(settings, monkeypat
 
 
 def _escape_cases(settings, tmp_path):
-    """dir_path values that name something other than one video's directory, each with
-    the directory a delete through it would destroy."""
+    """dir_path values that are not the directory of video v1, each with the directory a
+    delete through it would destroy."""
+    root = settings.archive_root
     outside = tmp_path / "outside"
     (outside / "keep").mkdir(parents=True)
     (outside / "keep" / "keep.mkv").write_bytes(b"k")
-    linked = settings.archive_root / "B [UC2]"
-    linked.mkdir()
-    (linked / "videos").symlink_to(outside)
-    return {
-        "channel_dir": ("A [UC1]", settings.archive_root / "A [UC1]"),
-        "type_dir": ("A [UC1]/lives", settings.archive_root / "A [UC1]" / "lives"),
-        "dotdot": ("A [UC1]/lives/..", settings.archive_root / "A [UC1]"),
+    (root / "B [UC2]").mkdir()
+    (root / "B [UC2]" / "videos").symlink_to(outside)
+    (root / "C [UC3]").mkdir()
+    (root / "C [UC3]" / "lives").symlink_to(root / "A [UC1]" / "lives")
+    other = root / "A [UC1]" / "lives" / "2026-10-30 other [v9]"
+    victims = {
+        "channel_dir": ("A [UC1]", root / "A [UC1]"),
+        "type_dir": ("A [UC1]/lives", root / "A [UC1]" / "lives"),
+        "dotdot": ("A [UC1]/lives/..", root / "A [UC1]"),
         "absolute": (str(outside / "keep"), outside / "keep"),
-        "symlink": ("B [UC2]/videos/keep", outside / "keep"),
+        "symlink_out": ("B [UC2]/videos/keep", outside / "keep"),
+        "symlink_in": ("C [UC3]/lives/2026-10-30 APEX [v1]", root / DIR),
+        "other_video": ("A [UC1]/lives/2026-10-30 other [v9]", other),
+        "originals": (".originals/v2/x", root / ".originals" / "v2" / "x"),
+        "incoming": (".incoming/1/x", root / ".incoming" / "1" / "x"),
     }
+    for key in ("other_video", "originals", "incoming"):
+        victims[key][1].mkdir(parents=True)
+        (victims[key][1] / "keep.mkv").write_bytes(b"k")
+    return victims
 
 
-@pytest.mark.parametrize("case", ["channel_dir", "type_dir", "dotdot", "absolute", "symlink"])
-def test_delete_refuses_a_dir_path_that_is_not_one_video_directory(
+@pytest.mark.parametrize(
+    "case",
+    [
+        "channel_dir",
+        "type_dir",
+        "dotdot",
+        "absolute",
+        "symlink_out",
+        "symlink_in",
+        "other_video",
+        "originals",
+        "incoming",
+    ],
+)
+def test_delete_refuses_a_dir_path_that_is_not_the_videos_directory(
     settings, monkeypatch, tmp_path, caplog, case
 ):
     video, original = _stored(settings)

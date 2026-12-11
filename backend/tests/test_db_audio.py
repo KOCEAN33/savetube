@@ -113,13 +113,13 @@ def _stored_videos(settings, media=None):
         ("c3", ["c3.info.json"]),
         ("e5", ["e5.mkv"]),
     ]:
-        (root / vid).mkdir(parents=True)
+        (root / f"{vid} [{vid}]").mkdir(parents=True)
         for name in files:
-            (root / vid / name).write_bytes(b"x" * 10)
+            (root / f"{vid} [{vid}]" / name).write_bytes(b"x" * 10)
     if media is not None:
-        media(root / "a1" / "a1.mkv")
+        media(root / "a1 [a1]" / "a1.mkv")
     rows = ", ".join(
-        f"('{vid}', 'UC1', 'videos', 't', '{state}', 'A [UC1]/videos/{vid}', 20,"
+        f"('{vid}', 'UC1', 'videos', 't', '{state}', 'A [UC1]/videos/{vid} [{vid}]', 20,"
         """ '{"ext": "mkv"}')"""
         for vid, state in [
             ("a1", "complete"),
@@ -143,6 +143,32 @@ def _tree(root):
     return sorted(str(p.relative_to(root)) for p in root.rglob("*"))
 
 
+@pytest.mark.anyio
+async def test_the_audio_backfill_refuses_a_dir_path_that_is_another_videos(settings, caplog):
+    import logging
+
+    from test_audio import make_media, needs_ffmpeg
+
+    from savetube.audio import backfill
+    from savetube.integrity import Tools
+
+    if needs_ffmpeg.args[0]:
+        pytest.skip("ffmpeg or ffprobe not on PATH")
+    root = _stored_videos(settings)
+    make_media(root / "e5 [e5]" / "a1.mkv")
+    _sql(settings, "UPDATE video SET dir_path = 'A [UC1]/videos/e5 [e5]' WHERE id = 'a1'")
+    before = _tree(root)
+    engine = make_engine(settings.sqlalchemy_url)
+    sessionmaker = make_sessionmaker(engine)
+    out = []
+    with caplog.at_level(logging.WARNING, logger="savetube"):
+        await backfill(sessionmaker, settings.archive_root, tools=Tools(), out=out.append)
+    await engine.dispose()
+    assert "a1 failed: stored path refused" in out
+    assert _tree(root) == before
+    assert [_fields(line)["video"] for line in _events(caplog, "video.path_refused")] == ["a1"]
+
+
 def test_the_extract_audio_command_dry_run(settings, monkeypatch, tmp_path, capsys):
     from savetube import cli
     from savetube.config import get_settings
@@ -163,7 +189,7 @@ def test_the_extract_audio_command_dry_run(settings, monkeypatch, tmp_path, caps
         get_settings.cache_clear()
     assert e.value.code == 1
     assert capsys.readouterr().out.splitlines() == [
-        "a1 would extract A [UC1]/videos/a1/a1.opus",
+        "a1 would extract A [UC1]/videos/a1 [a1]/a1.opus",
         "b2 skipped: has b2.m4a",
         "c3 failed: video file not found",
         "would extract 1, skipped 1, failed 1",
@@ -189,14 +215,14 @@ async def test_the_audio_backfill_writes_missing_copies_once(settings):
     await backfill(sessionmaker, settings.archive_root, tools=Tools(), out=second.append)
     await engine.dispose()
     assert first == [
-        "a1 extracted A [UC1]/videos/a1/a1.opus",
+        "a1 extracted A [UC1]/videos/a1 [a1]/a1.opus",
         "b2 skipped: has b2.m4a",
         "c3 failed: video file not found",
         "extracted 1, skipped 1, failed 1",
     ]
     assert second[0] == "a1 skipped: has a1.opus"
     assert second[-1] == "extracted 0, skipped 2, failed 1"
-    a1 = root / "a1"
+    a1 = root / "a1 [a1]"
     assert sorted(p.name for p in a1.iterdir()) == ["a1.info.json", "a1.mkv", "a1.opus"]
     [(size,)] = _sql_rows(settings, "SELECT size_bytes FROM video WHERE id = 'a1'")
     assert size == sum(p.stat().st_size for p in a1.iterdir())
@@ -207,13 +233,13 @@ def _stored_recordings(settings, make_media):
     download, r4 a recording that fails its checks."""
     root = settings.archive_root / "A [UC1]" / "lives"
     for vid in ("r1", "r2", "r3", "r4"):
-        (root / vid).mkdir(parents=True)
-    make_media(root / "r1" / "r1.mkv")
-    make_media(root / "r2" / "r2.mkv")
-    make_media(root / "r3" / "r3.mkv")
-    (root / "r4" / "r4.mkv").write_bytes(b"recording")
+        (root / f"{vid} [{vid}]").mkdir(parents=True)
+    make_media(root / "r1 [r1]" / "r1.mkv")
+    make_media(root / "r2 [r2]" / "r2.mkv")
+    make_media(root / "r3 [r3]" / "r3.mkv")
+    (root / "r4 [r4]" / "r4.mkv").write_bytes(b"recording")
     rows = ", ".join(
-        f"('{vid}', 'UC1', 'lives', 't', 'complete', 'A [UC1]/lives/{vid}', 20,"
+        f"('{vid}', 'UC1', 'lives', 't', 'complete', 'A [UC1]/lives/{vid} [{vid}]', 20,"
         f""" '{{"ext": "mkv", "vcodec": "mpeg4", "acodec": "opus"}}', {verified})"""
         for vid, verified in [
             ("r1", "NULL"),
@@ -255,8 +281,8 @@ async def test_the_recording_backfill_verifies_each_unverified_recording_once(se
     await engine.dispose()
 
     assert dry == [
-        "r1 would verify A [UC1]/lives/r1/r1.mkv",
-        "r4 would verify A [UC1]/lives/r4/r4.mkv",
+        "r1 would verify A [UC1]/lives/r1 [r1]/r1.mkv",
+        "r4 would verify A [UC1]/lives/r4 [r4]/r4.mkv",
         "would verify 2, failed 0",
     ]
     assert unchanged == [("r1",), ("r3",), ("r4",)]
@@ -265,10 +291,10 @@ async def test_the_recording_backfill_verifies_each_unverified_recording_once(se
     assert first[2] == "verified 1, failed 1"
     # r1 is done. r4 stays unverified, so each run tries it again.
     assert [line.split(":")[0] for line in second] == ["r4 failed", "verified 0, failed 1"]
-    assert sorted(p.name for p in (root / "r1").iterdir()) == ["r1.mkv", "r1.opus"]
-    assert sorted(p.name for p in (root / "r2").iterdir()) == ["r2.mkv"]
+    assert sorted(p.name for p in (root / "r1 [r1]").iterdir()) == ["r1.mkv", "r1.opus"]
+    assert sorted(p.name for p in (root / "r2 [r2]").iterdir()) == ["r2.mkv"]
     rows = _sql_rows(settings, "SELECT id, verified_checks, size_bytes FROM video ORDER BY id")
-    r1_size = sum(p.stat().st_size for p in (root / "r1").iterdir())
+    r1_size = sum(p.stat().st_size for p in (root / "r1 [r1]").iterdir())
     assert rows == [
         ("r1", ["probe", "packets"], r1_size),
         ("r2", None, 20),
