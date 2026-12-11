@@ -86,7 +86,7 @@ async def test_a_failed_archive_logs_its_attempt_and_the_third_is_an_error(setti
     failed = events["job.failed"]
     assert failed.levelno == logging.WARNING
     assert _fields(failed)["attempt"] == "2/3"
-    assert _fields(failed)["reason"] == "DownloadFailed: stopped by the test"
+    assert _fields(failed)["reason"] == "DownloadFailed"
     assert failed.exc_info is None
 
     caplog.clear()

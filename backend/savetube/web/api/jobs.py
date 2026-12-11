@@ -21,7 +21,7 @@ from savetube.joblog import (
 from savetube.limits import DISPATCH_ORDER
 from savetube.logs import emit
 from savetube.web.api.deps import Session, _of_channel, log
-from savetube.web.api.schemas import _Out
+from savetube.web.api.schemas import Redacted, _Out
 from savetube.ytdl import members_level, members_only, network_error, strip_noise, youtube_block
 
 router = APIRouter()
@@ -69,8 +69,8 @@ class JobOut(_Out):
     channel_id: str | None
     channel_name: str | None
     # The run's error or interruption text, and one plain line made from it.
-    log_tail: str | None
-    reason: str | None
+    log_tail: Redacted | None
+    reason: Redacted | None
     attempts: int
     miss_reason: str | None
     scheduled_at: datetime | None

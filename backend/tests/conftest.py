@@ -38,6 +38,12 @@ TEST_DB_RE = re.compile(r"savetube_test_(\d+)_[0-9a-f]+")
 STALE_AFTER_S = 24 * 3600
 
 
+def pytest_configure(config):
+    # Every DB-gated test skips without the URL, so a CI run without it would pass green.
+    if os.environ.get("CI") == "true" and not ADMIN_URL:
+        raise pytest.UsageError("CI is set but SAVETUBE_TEST_DATABASE_URL is unset")
+
+
 def nullpool_engine(settings):
     """An engine for an app a `TestClient` runs. The app's event loop runs these
     calls, so NullPool keeps any connection from outliving that loop."""

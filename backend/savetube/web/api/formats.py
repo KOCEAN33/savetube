@@ -30,6 +30,7 @@ from savetube.logs import emit
 from savetube.watch import ends_at, replace_active
 from savetube.web.api.deps import Session, call_scheduler, log
 from savetube.web.api.jobs import job_reason
+from savetube.web.api.schemas import Redacted
 
 router = APIRouter()
 
@@ -65,7 +66,7 @@ class FormatRow(BaseModel):
     # The pick of its kind when it ranks above the stored stream, else the
     # stored stream of that kind.
     recommended: bool
-    reason: str | None
+    reason: Redacted | None
 
 
 class ReplaceOut(BaseModel):
@@ -74,7 +75,7 @@ class ReplaceOut(BaseModel):
     format_id: str | None
     # A user's pick. A queued automatic replace gives way to a pick.
     manual: bool
-    reason: str | None
+    reason: Redacted | None
     created_at: datetime
     finished_at: datetime | None
     # A failed job the user dismissed (POST /api/attention/dismiss, `replace_failed`).
@@ -94,7 +95,7 @@ class FormatWatchOut(BaseModel):
     ends_at: datetime | None
     ended_at: datetime | None
     checked_at: datetime | None
-    probe_error: str | None
+    probe_error: Redacted | None
     # A pick by hand ended the automatic replaces.
     manual: bool
     # The VOD and the stored file differ by more than formats.HOLD_SECONDS,

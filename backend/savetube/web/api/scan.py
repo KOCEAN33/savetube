@@ -68,8 +68,8 @@ async def channel_playlists(
         _scan_failed(url, 504, "timed out")
         raise HTTPException(status_code=504, detail="listing the playlists timed out") from None
     except DownloadError as e:
-        _scan_failed(url, 502, str(e))
-        raise HTTPException(status_code=502, detail=str(e)) from None
+        _scan_failed(url, 502, logs.error_text(e))
+        raise HTTPException(status_code=502, detail="listing the playlists failed") from None
     playlists = _playlists(listing)
     sources = dict(
         (

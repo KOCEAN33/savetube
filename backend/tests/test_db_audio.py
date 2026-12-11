@@ -98,7 +98,7 @@ async def test_a_failed_audio_copy_logs_a_warning_and_the_video_stays_complete(
     assert jobs[1].state is JobState.SUCCEEDED and video.state is VideoState.COMPLETE
     [failed] = _events(caplog, "audio.failed")
     assert failed.levelno == logging.WARNING
-    assert "Invalid data found" in _fields(failed)["reason"]
+    assert _fields(failed)["reason"] == "AudioFailed"
     d = settings.archive_root / video.dir_path
     assert sorted(p.name for p in d.iterdir()) == ["v1.webm"]
 
@@ -154,7 +154,7 @@ def test_the_extract_audio_command_dry_run(settings, monkeypatch, tmp_path, caps
     monkeypatch.setenv("SAVETUBE_ARCHIVE_ROOT", str(settings.archive_root))
     monkeypatch.setattr("sys.argv", ["savetube", "extract-audio", "--dry-run"])
     # The command's logging setup would replace pytest's handlers.
-    monkeypatch.setattr("savetube.logs.configure", lambda level: None)
+    monkeypatch.setattr("savetube.logs.configure", lambda level, secrets: None)
     get_settings.cache_clear()
     try:
         with pytest.raises(SystemExit) as e:

@@ -69,6 +69,20 @@ class ChannelPatch(BaseModel):
     keep_all: bool | None = None
 
 
+_LOGGED = frozenset(
+    {
+        "include_words",
+        "exclude_words",
+        "date_after",
+        "format",
+        "watch_lives",
+        "members_all",
+        "playlists_pass",
+        "keep_all",
+    }
+)
+
+
 def _channels_query():
     pairs = _channel_videos()
     return (
@@ -141,7 +155,7 @@ async def update_channel(session: Session, channel_id: str, body: ChannelPatch) 
         "channel.update",
         channel=channel_id,
         name=channel.name,
-        **_logged(changed),
+        **_logged(changed, _LOGGED),
     )
     return await _channel_out(session, channel_id)
 

@@ -10,6 +10,17 @@ make check-db
 
 Tests that need ffmpeg use Homebrew `ffmpeg` and `ffprobe` on this Mac. Without them on PATH they skip.
 
+CI runs the whole suite, DB tests included: the `backend` job of `.github/workflows/test.yml` starts a `postgres:18` service container, production's major version, and installs ffmpeg from apt. With `CI=true` and `SAVETUBE_TEST_DATABASE_URL` unset, `conftest.py` stops the run with a usage error instead of skipping. `image.yml` calls `test.yml`, so a release builds no image unless both `test.yml` jobs, `backend` and `frontend`, pass on that commit. The suite takes about 25 minutes, serially.
+
+To repeat the CI run locally, start a throwaway server on a free port, wait until it accepts TCP connections, and point the suite at it. `pg_isready` without `-h` checks the Unix socket, which answers while initdb's temporary server runs:
+
+```sh
+docker run -d --name savetube-ci-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:18
+until docker exec savetube-ci-pg pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done
+CI=true SAVETUBE_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:<port>/postgres uv run --project backend pytest -q backend/tests
+docker rm -f savetube-ci-pg
+```
+
 DB tests live in `backend/tests/test_db_*.py`, with shared fixtures and helpers in `conftest.py`.
 
 ## Refactor guards
@@ -22,7 +33,7 @@ DB tests live in `backend/tests/test_db_*.py`, with shared fixtures and helpers 
 
 - Playwright: `uvx --with playwright python -I <script>` with `channel="chrome"`.
 - Frontend: pnpm (`pnpm run typecheck`, `build`, `lint`).
-- `make lint-comments` fails on a comment that breaks llm-wiki `practices/code-comments.md`. The pre-commit hook and the `lint` workflow run it. A fresh clone needs `brew install ast-grep` and `git config core.hooksPath .githooks`.
+- `make lint-comments` fails on a comment that breaks llm-wiki `practices/code-comments.md`. The pre-commit and pre-push hooks and the `lint` workflow run it. A fresh clone needs `brew install ast-grep` and `git config core.hooksPath .githooks`.
 - `.comment-lint-baseline.json` lists the violations that predate the lint. It only shrinks: fix the comment, then run `node scripts/comment-lint.mjs --prune-baseline`.
 - `e2e/app.py` serves the app with login skipped against a database `e2e/seed.py create` seeded. `scripts/test-db.sh e2e/instance.sh up <dir>` builds the frontend, seeds, and keeps that app running. `doctor <dir>` checks it and `down <dir>` removes it. `e2e/run.sh` wraps the smoke in one.
 - The skill `verify-savetube` drives that instance as a user with `playwright-cli` and holds one recipe per mapped feature.

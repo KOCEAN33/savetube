@@ -1,6 +1,6 @@
 # python-semantic-release: the next version comes from Conventional Commits since the last
-# v* tag. feat bumps minor, every other type bumps patch: each merge to main ships, so each
-# one gets a version. Tags are the only version source. No file is rewritten and no commit
+# v* tag. feat bumps minor, every other type bumps patch, so every release image.yml runs
+# gets a version. Tags are the only version source. No file is rewritten and no commit
 # lands on main.
 [semantic_release]
 tag_format = "v{version}"

@@ -226,7 +226,7 @@ async def track(
                     logging.ERROR,
                     "encode.swap_failed",
                     job=job_id,
-                    reason=logs.cut(f"{type(e).__name__}: {e}"),
+                    reason=logs.error_text(e),
                     exc_info=True,
                 )
 
@@ -254,8 +254,10 @@ async def _record_failure(
     async with sessionmaker() as session:
         job = await session.get(EncodeJob, job_id)
         job.state = EncodeState.FAILED
-        job.reason = str(data.get("reason") or data.get("unreadable") or "no reason given")
-        job.log_tail = str(data["log_tail"])[-LOG_TAIL_CHARS:] if data.get("log_tail") else None
+        reason = str(data.get("reason") or data.get("unreadable") or "no reason given")
+        job.reason = logs.clip(reason, LOG_TAIL_CHARS)
+        tail = data.get("log_tail")
+        job.log_tail = logs.clip(str(tail), LOG_TAIL_CHARS, tail=True) if tail else None
         job.finished_at = now
         await session.commit()
     emit(
@@ -302,7 +304,14 @@ async def _take_done(
             row.finished_at = now
             _take_fields(row, data)
             await session.commit()
-        emit(log, logging.WARNING, "encode.rejected", job=job_id, video=job.video_id, reason=reason)
+        emit(
+            log,
+            logging.WARNING,
+            "encode.rejected",
+            job=job_id,
+            video=job.video_id,
+            reason=logs.error_text(e),
+        )
         return
     done_json.unlink(missing_ok=True)
     emit(

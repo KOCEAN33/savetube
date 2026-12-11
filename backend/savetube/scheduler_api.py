@@ -99,8 +99,8 @@ def create_app(
             _scan_failed(body.url, 504, "timed out")
             raise HTTPException(status_code=504, detail="scanning the channel timed out") from None
         except scan.ScanFailed as e:
-            _scan_failed(body.url, 502, str(e))
-            raise HTTPException(status_code=502, detail=str(e)) from None
+            _scan_failed(body.url, 502, logs.error_text(e))
+            raise HTTPException(status_code=502, detail="scanning the channel failed") from None
 
     @app.post("/poll/{source_id}", status_code=202)
     async def poll_now(source_id: int) -> Response:

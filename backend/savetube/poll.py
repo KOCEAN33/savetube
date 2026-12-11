@@ -576,14 +576,14 @@ async def _poll_source(
             "poll.failed",
             source=source_id,
             url=url,
-            reason=logs.cut(f"{type(e).__name__}: {e}"),
+            reason=logs.error_text(e),
             took=human_duration(time.monotonic() - started),
             exc_info=not expected,
         )
         async with sessionmaker() as session:
             source = await session.get(Source, source_id)
             source.last_polled_at = now
-            source.last_error = f"{type(e).__name__}: {e}"
+            source.last_error = logs.clip(f"{type(e).__name__}: {e}", logs.STORED_CHARS)
             await session.commit()
         return
 

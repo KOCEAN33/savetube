@@ -19,7 +19,7 @@ from savetube import watch
 from savetube.config import Settings
 from savetube.db.models import Video, VideoState
 from savetube.limits import running
-from savetube.logs import emit, human_bytes, human_duration
+from savetube.logs import emit, error_text, human_bytes, human_duration
 from savetube.storage import disk_usage
 
 log = logging.getLogger(__name__)
@@ -137,7 +137,7 @@ async def move_staged(
                 logging.ERROR,
                 "staging.move_failed",
                 video=video.id,
-                reason=f"{type(e).__name__}: {e}",
+                reason=error_text(e),
             )
             continue
         moved += 1

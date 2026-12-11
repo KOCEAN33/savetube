@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from savetube.db.models import STREAMS_ONLY, Job, JobKind, JobState, Video, VideoState
 from savetube.integrity import IntegrityFailed, Tools, verify_recording
-from savetube.logs import emit, human_bytes
+from savetube.logs import emit, error_text, human_bytes
 from savetube.storage import dir_size
 
 log = logging.getLogger(__name__)
@@ -100,9 +100,9 @@ async def add(media: Path, tools: Tools) -> None:
     try:
         path = await asyncio.to_thread(extract, media, tools)
     except Skipped as e:
-        emit(log, logging.DEBUG, "audio.skipped", reason=str(e))
+        emit(log, logging.DEBUG, "audio.skipped", reason=error_text(e))
     except Exception as e:
-        emit(log, logging.WARNING, "audio.failed", reason=f"{type(e).__name__}: {e}")
+        emit(log, logging.WARNING, "audio.failed", reason=error_text(e))
     else:
         size = human_bytes(path.stat().st_size)
         emit(log, logging.INFO, "audio.extracted", file=path.name, size=size)

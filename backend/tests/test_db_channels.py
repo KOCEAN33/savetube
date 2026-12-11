@@ -153,7 +153,8 @@ def test_api_channel_scan_lists_the_first_page_of_each_tab_and_the_playlists(set
     gone, _ = _scanner(dict.fromkeys(["videos", "shorts", "streams", "playlists"], "gone"))
     with _scan_api(settings, monkeypatch, gone) as client:
         response = client.post("/api/channel-scan", json={"url": "https://www.youtube.com/@x"})
-    assert response.status_code == 502 and response.json()["detail"] == "gone"
+    assert response.status_code == 502
+    assert response.json()["detail"] == "scanning the channel failed"
 
 
 @pytest.mark.anyio
@@ -714,7 +715,7 @@ async def test_a_failed_live_check_is_one_warning_with_the_channel_name(settings
     assert expected.levelno == logging.WARNING and expected.exc_info is None
     assert _fields(expected) == {
         "channel": "NASA",
-        "reason": "HTTPError: HTTP Error 404: Not Found",
+        "reason": "HTTPError",
     }
     assert unexpected.levelno == logging.ERROR and unexpected.exc_info is not None
     assert _fields(unexpected)["channel"] == "NASA"

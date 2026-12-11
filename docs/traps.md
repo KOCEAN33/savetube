@@ -4,14 +4,14 @@ Failures paid for once that the code does not show.
 
 ## Permission classifier
 
-- `.claude/settings.local.json` allows `gh pr merge`, `git rebase`, `git merge`, `git pull`, and `git push origin develop`. Without these entries the auto mode classifier blocks them as "Merge Without Review".
+- `.claude/settings.local.json` allows `gh pr merge`, `git rebase`, `git merge`, `git pull`, `git push origin main`, and `gh workflow run`. Without these entries the auto mode classifier blocks them as "Merge Without Review".
 - The classifier denies the elevated production `psql` read until the user approves elevation in the session. See `docs/guides/testing.md` for the command.
 - Copying an archive file out of the worker pod with `kubectl exec ... cat` is denied as "Production Reads". Download the same video with the local `savetube:after` image instead.
 - A kubectl loop that watches a deploy is denied as "Production Deploy", and an Argo CD refresh annotation is denied too. Neither is needed: Argo CD deploys a release through webhooks, and the user does not want a deploy polled.
 
 ## Tools
 
-- The harness `isolation: worktree` starts from an old main merge commit, not develop. Make worktrees with `git worktree add -b <branch> ../savetube-wt-<name> origin/develop`.
+- The harness `isolation: worktree` starts from the local main, which can lag far behind origin. Make worktrees with `git worktree add -b <branch> ../savetube-wt-<name> origin/main`.
 - A command run through `kubectl exec` writes nothing to pod logs or Loki, and Python buffers its stdout until exit.
 - `bsk` on `savetube.lab.hiriri.com` fails, because the page holds another extension's frame. The user checks the production UI.
 - Host `uvx yt-dlp` lacks a JS challenge solver and may miss formats. Use the local image.

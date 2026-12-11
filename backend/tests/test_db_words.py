@@ -707,4 +707,4 @@ def test_api_channel_playlists_reports_a_yt_dlp_failure_as_502(settings):
             "/api/channel-playlists", json={"url": "https://www.youtube.com/@gone"}
         )
     assert response.status_code == 502
-    assert "This channel does not exist." in response.json()["detail"]
+    assert response.json()["detail"] == "listing the playlists failed"

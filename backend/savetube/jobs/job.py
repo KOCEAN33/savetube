@@ -444,7 +444,7 @@ class _Run:
             await self.report({"step": name})
         except Exception as e:
             # Display only. A failure here must not fail a stored download.
-            emit(log, logging.WARNING, "job.progress_failed", reason=f"{e}")
+            emit(log, logging.WARNING, "job.progress_failed", reason=logs.error_text(e))
 
 
 def _params(
@@ -759,7 +759,7 @@ async def _another_plays(r: _Run, settings: Settings) -> bool | None:
     except TimeoutError:
         return None
     except Exception as e:
-        emit(log, logging.INFO, "job.control_refused", video=other, reason=logs.cut(f"{e}"))
+        emit(log, logging.INFO, "job.control_refused", video=other, reason=logs.error_text(e))
         return False
     return True
 
@@ -772,7 +772,7 @@ async def _record_network(r: _Run, e: Exception, present: int, *, progressed: bo
         if await r.disowned(session):
             return False
         job = await session.get(Job, r.job_id)
-        await _interrupt(session, job, f"{prefix}: {e}"[:LOG_TAIL_CHARS])
+        await _interrupt(session, job, logs.clip(f"{prefix}: {e}", LOG_TAIL_CHARS))
         await session.commit()
     r.interrupted(
         logging.WARNING,
@@ -796,7 +796,7 @@ async def _record_failed(r: _Run, e: Exception, *, gone: bool = False) -> bool:
         job = await session.get(Job, r.job_id)
         job.state = JobState.FAILED
         job.finished_at = datetime.now(UTC)
-        job.log_tail = (str(e) or type(e).__name__)[-LOG_TAIL_CHARS:]
+        job.log_tail = logs.clip(str(e) or type(e).__name__, LOG_TAIL_CHARS, tail=True)
         await membership.note_level(session, r.video_id, str(e))
         await _set_video_state(session, r.video_id, VideoState.GONE if gone else VideoState.FAILED)
         await _pin(session, r.video_id, None)
@@ -811,7 +811,7 @@ async def _record_failed(r: _Run, e: Exception, *, gone: bool = False) -> bool:
         **r.described,
         attempt=r.attempt_label,
         took=human_duration(time.monotonic() - r.started),
-        reason=logs.cut(f"{type(e).__name__}: {e}"),
+        reason=logs.error_text(e),
         # An expected failure is one line. Anything else needs its traceback.
         exc_info=not isinstance(e, (DownloadFailed, replace.ReplaceFailed)),
     )
