@@ -1,0 +1,20 @@
+{{- $recorderDb := include "savetube.databaseSecret" (dict "root" . "process" "recorder") -}}
+# The parameters of the platform's job-guard policy (homelab-platform
+# manifest/kube-system/job-guard.yaml): a Job the scheduler creates must keep
+# the shape of the recorder template (recorder.yaml). Each list comes from the
+# helpers that template renders with, so a value change moves both.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: job-guard
+  labels:
+    {{- include "savetube.labels" . | nindent 4 }}
+    app.kubernetes.io/component: recorder
+data:
+  creators: {{ include "savetube.fullname" . }}-scheduler
+  # recorder.yaml sets no serviceAccountName.
+  serviceAccount: default
+  images: {{ printf "%s,%s" (include "savetube.image" .) (include "savetube.potProviderImage" .) | quote }}
+  persistentVolumeClaims: {{ required "archive.existingClaim is required" .Values.archive.existingClaim | quote }}
+  secrets: {{ compact (list $recorderDb .Values.cookies.existingSecret) | join "," | quote }}
+  configMaps: ""

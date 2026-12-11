@@ -28,10 +28,14 @@ capabilities:
   drop: [ALL]
 {{- end -}}
 
+{{- define "savetube.potProviderImage" -}}
+{{ .Values.potProvider.image.repository }}:{{ .Values.potProvider.image.tag }}
+{{- end -}}
+
 {{/* Native sidecar. No auth, so it binds loopback and only its own pod reaches it. */}}
 {{- define "savetube.potProvider" -}}
 - name: pot-provider
-  image: {{ .Values.potProvider.image.repository }}:{{ .Values.potProvider.image.tag }}
+  image: {{ include "savetube.potProviderImage" . }}
   restartPolicy: Always
   args: ["--host", "127.0.0.1"]
   securityContext:

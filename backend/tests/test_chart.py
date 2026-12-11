@@ -446,3 +446,106 @@ def test_a_process_can_take_its_own_database_secret(process):
     refs = database_refs(render(values))
     assert refs.pop(process) == {"name": f"savetube-db-{process}", "key": "uri"}
     assert all(ref == {"name": "savetube-db", "key": "url"} for ref in refs.values()), refs
+
+
+def job_guard(docs: list[dict]) -> dict[str, list[str]]:
+    data = one(docs, "ConfigMap", "job-guard")["data"]
+    for value in data.values():
+        assert " " not in value
+    return {k: v.split(",") if v else [] for k, v in data.items()}
+
+
+def recorder_template_needs(docs: list[dict]) -> dict[str, set[str]]:
+    """What the recorder CronJob's pod template uses, read from the rendered pod spec."""
+    spec = pod_spec(one(docs, "CronJob", "savetube-recorder"))
+    containers = spec["containers"] + spec.get("initContainers", [])
+    secrets, config_maps = set(), set()
+    for v in spec.get("volumes", []):
+        if "secret" in v:
+            secrets.add(v["secret"]["secretName"])
+        if "configMap" in v:
+            config_maps.add(v["configMap"]["name"])
+    for c in containers:
+        for e in c.get("env", []):
+            ref = e.get("valueFrom", {})
+            if "secretKeyRef" in ref:
+                secrets.add(ref["secretKeyRef"]["name"])
+            if "configMapKeyRef" in ref:
+                config_maps.add(ref["configMapKeyRef"]["name"])
+        for source in c.get("envFrom", []):
+            if "secretRef" in source:
+                secrets.add(source["secretRef"]["name"])
+            if "configMapRef" in source:
+                config_maps.add(source["configMapRef"]["name"])
+    return {
+        "images": {c["image"] for c in containers},
+        "persistentVolumeClaims": {
+            v["persistentVolumeClaim"]["claimName"]
+            for v in spec.get("volumes", [])
+            if "persistentVolumeClaim" in v
+        },
+        "secrets": secrets,
+        "configMaps": config_maps,
+    }
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        VALUES,
+        VALUES | {"cookies": {"existingSecret": ""}},
+        VALUES | {"database": {"recorder": {"existingSecret": "savetube-db-recorder"}}},
+        VALUES | {"potProvider": {"image": {"repository": "harbor.lab/pot", "tag": "9.9.9"}}},
+    ],
+    ids=["cookies", "no-cookies", "own-recorder-secret", "other-sidecar"],
+)
+def test_job_guard_allows_exactly_what_the_recorder_template_uses(values):
+    docs = render(values)
+    guard = job_guard(docs)
+    needs = recorder_template_needs(docs)
+    for key, used in needs.items():
+        assert set(guard[key]) == used, key
+    recorder = pod_spec(one(docs, "CronJob", "savetube-recorder"))
+    assert guard["serviceAccount"] == [recorder.get("serviceAccountName", "default")]
+    scheduler = pod_spec(one(docs, "Deployment", "savetube-scheduler"))
+    assert guard["creators"] == [scheduler["serviceAccountName"]]
+
+
+def test_job_guard_names_the_live_shape_in_production_terms():
+    guard = job_guard(render())
+    assert guard == {
+        "creators": ["savetube-scheduler"],
+        "serviceAccount": ["default"],
+        "images": [IMAGE, "brainicism/bgutil-ytdlp-pot-provider:2.0.2"],
+        "persistentVolumeClaims": ["savetube-archive"],
+        "secrets": ["savetube-db", "savetube-cookies"],
+        "configMaps": [],
+    }
+
+
+# The fixed rules of the platform's `job-guard` admission policy, which every
+# scheduler-made Job meets.
+@pytest.mark.parametrize("cookies", ["savetube-cookies", ""])
+def test_recorder_job_meets_the_job_guard_fixed_rules(cookies):
+    docs = render(VALUES | {"cookies": {"existingSecret": cookies}})
+    cj = CronJob.from_dict(one(docs, "CronJob", "savetube-recorder"))
+    spec = recorder_job(cj, 42, "dQw4w9WgXcQ", ["--job-id=42"]).to_dict()["spec"]["template"][
+        "spec"
+    ]
+
+    assert spec["automountServiceAccountToken"] is False
+    assert "ephemeralContainers" not in spec
+    for v in spec["volumes"]:
+        (source,) = set(v) - {"name"}
+        assert source in {"persistentVolumeClaim", "secret", "configMap", "emptyDir"}, v
+    for host in ("hostNetwork", "hostPID", "hostIPC"):
+        assert not spec.get(host), host
+    pod = spec.get("securityContext", {})
+    for c in spec["containers"] + spec.get("initContainers", []):
+        sc = c.get("securityContext", {})
+        assert all(not p.get("hostPort") for p in c.get("ports", [])), c["name"]
+        assert not sc.get("privileged"), c["name"]
+        assert sc.get("allowPrivilegeEscalation") is False, c["name"]
+        assert not sc.get("capabilities", {}).get("add"), c["name"]
+        assert sc.get("runAsNonRoot", pod.get("runAsNonRoot")) is True, c["name"]
+        assert sc.get("runAsUser", pod.get("runAsUser")) != 0, c["name"]
