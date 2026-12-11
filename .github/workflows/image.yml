@@ -1,10 +1,9 @@
 name: image
 
-# Development happens on develop. A push to main releases: semantic-release tags the
-# next version from the commit messages (releaserc.toml), and the image carries it.
+# A release runs only when dispatched on main (gh workflow run image.yml --ref main): semantic-release
+# tags the next version from the commit messages (releaserc.toml), the image carries it, and the
+# deploy job ships it. A push to main runs only the lint and test workflows.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,8 +15,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The same jobs that gate develop, run again on the commit being released.
+  # semantic-release tags only from main, so a run on another ref would deploy an untagged image.
+  main-only:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::image releases from refs/heads/main only, not ${GITHUB_REF}"
+          exit 1
+
+  # The same jobs that gate main, run again on the commit being released.
   test:
+    needs: main-only
     uses: ./.github/workflows/test.yml
 
   # GitHub-hosted: the lab runs no self-hosted runner. The cluster pulls the
@@ -29,7 +38,7 @@ jobs:
       contents: write
       packages: write
     outputs:
-      # The version when this push released one, the full commit sha otherwise.
+      # The version when this run released one, the full commit sha otherwise.
       tag: ${{ steps.release.outputs.released == 'true' && steps.release.outputs.version || github.sha }}
       # The git ref of the chart that matches the image: the release tag, or the commit.
       revision: ${{ steps.release.outputs.released == 'true' && steps.release.outputs.tag || github.sha }}

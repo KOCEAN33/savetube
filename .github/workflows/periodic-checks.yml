@@ -11,6 +11,6 @@ jobs:
   periodic-checks:
     uses: KOCEAN33/code-checks/.github/workflows/periodic-checks.yml@v1
     with:
-      branch: develop
+      branch: main
       pnpm-package-json: frontend/package.json
       setup: pnpm install --dir frontend --frozen-lockfile

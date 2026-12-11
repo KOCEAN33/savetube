@@ -1,10 +1,10 @@
 name: test
 
-# Renovate lands an automerged update on develop only after these pass on its
+# Renovate lands an automerged update on main only after these pass on its
 # renovate/ branch. image.yml calls this workflow, so a release builds only after both jobs pass.
 on:
   push:
-    branches: [develop, "renovate/**"]
+    branches: [main, "renovate/**"]
   pull_request:
   workflow_call:
 
