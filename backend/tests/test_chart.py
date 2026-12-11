@@ -296,6 +296,29 @@ def test_oidc_values_reach_web():
     assert env["SAVETUBE_PUBLIC_URL"] == "https://savetube.lab.hiriri.com"
 
 
+def test_an_empty_required_group_fails_the_render_unless_any_user_is_allowed_outright():
+    out = helm_template(VALUES | {"oidc": {"clientId": "391734900258046999"}})
+    assert out.returncode != 0
+    assert "oidc.requiredGroup" in out.stderr and "oidc.allowAnyUser" in out.stderr
+
+    w = workloads(
+        render(VALUES | {"oidc": {"clientId": "391734900258046999", "allowAnyUser": True}})
+    )
+    (web,) = pod_spec(w["web"])["containers"]
+    env = {e["name"]: e.get("value") for e in web["env"]}
+    assert env["SAVETUBE_OIDC_ALLOW_ANY_USER"] == "true"
+    assert "oidc_allow_any_user" in Settings.model_fields
+    assert "SAVETUBE_OIDC_REQUIRED_GROUP" not in env
+    for role in ("scheduler", "worker", "recorder"):
+        names = [e["name"] for c in pod_spec(w[role])["containers"] for e in c.get("env", [])]
+        assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in names, role
+
+
+def test_a_required_group_renders_no_any_user_switch():
+    (web,) = pod_spec(one(render(), "Deployment", "savetube-web"))["containers"]
+    assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in [e["name"] for e in web["env"]]
+
+
 # Expected shape from homelab-platform's Kubernetes deploy guide: every
 # Gateway API default written out, or Argo CD reads OutOfSync forever.
 def test_httproute_writes_gateway_defaults_out():
@@ -388,28 +411,6 @@ def test_no_staging_claim_renders_no_staging():
         spec = pod_spec(obj)
         assert "staging" not in {v["name"] for v in spec.get("volumes", [])}, role
         assert "staging-owner" not in {c["name"] for c in spec.get("initContainers", [])}, role
-
-
-def test_an_empty_required_group_fails_the_render_unless_any_user_is_allowed_outright():
-    out = helm_template(VALUES | {"oidc": {"clientId": "391734900258046999"}})
-    assert out.returncode != 0
-    assert "oidc.requiredGroup" in out.stderr and "oidc.allowAnyUser" in out.stderr
-
-    w = workloads(
-        render(VALUES | {"oidc": {"clientId": "391734900258046999", "allowAnyUser": True}})
-    )
-    (web,) = pod_spec(w["web"])["containers"]
-    env = {e["name"]: e.get("value") for e in web["env"]}
-    assert env["SAVETUBE_OIDC_ALLOW_ANY_USER"] == "true"
-    assert "SAVETUBE_OIDC_REQUIRED_GROUP" not in env
-    for role in ("scheduler", "worker", "recorder"):
-        names = [e["name"] for c in pod_spec(w[role])["containers"] for e in c.get("env", [])]
-        assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in names, role
-
-
-def test_a_required_group_renders_no_any_user_switch():
-    (web,) = pod_spec(one(render(), "Deployment", "savetube-web"))["containers"]
-    assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in [e["name"] for e in web["env"]]
 
 
 def database_refs(docs: list[dict]) -> dict[str, dict]:
