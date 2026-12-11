@@ -65,7 +65,7 @@ async def _unless_paused[T](
                     lost = await _owner_lost(session, job_id, started_at)
             except Exception as e:
                 # A database hiccup must not end a download that runs for hours.
-                emit(log, logging.WARNING, "job.pause_check_failed", reason=f"{e}")
+                emit(log, logging.WARNING, "job.pause_check_failed", reason=logs.error_text(e))
                 continue
             if paused or lost is not None:
                 task.cancel()
@@ -113,7 +113,7 @@ async def _blocked(
         job = await session.get(Job, job_id)
         text = str(e)
         tail = text if text.startswith(reason) else f"{reason}: {text}"
-        await _interrupt(session, job, tail[:LOG_TAIL_CHARS])
+        await _interrupt(session, job, logs.clip(tail, LOG_TAIL_CHARS))
         await session.commit()
     if pause is not None:
         emit(
@@ -152,7 +152,7 @@ async def _profile_blocked(
             pause = backoff(row.block_count)
             row.blocked_until = now + pause
         job = await session.get(Job, job_id)
-        await _interrupt(session, job, f"{PROFILE_BLOCKED_LOG}: {e}"[:LOG_TAIL_CHARS])
+        await _interrupt(session, job, logs.clip(f"{PROFILE_BLOCKED_LOG}: {e}", LOG_TAIL_CHARS))
         await session.commit()
     if pause is not None:
         emit(

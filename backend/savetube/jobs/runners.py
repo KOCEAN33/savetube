@@ -116,12 +116,13 @@ def _child(
     level: str,
     fields: dict[str, Any],
     progress: Connection,
+    secrets: tuple[str, ...],
 ) -> None:
     # The parent decides how a download ends. A terminal's Ctrl-C reaches the
     # whole process group, and a stop must leave the parts for a resume.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    logs.configure(level)
+    logs.configure(level, secrets)
     with logs.context(**fields):
         try:
             result = {"info": logged_download(url, params, progress.send)}
@@ -199,7 +200,7 @@ async def in_child(url: str, params: dict[str, Any], report: Report) -> dict[str
         out = Path(d) / "result.json"
         proc = ctx.Process(
             target=_child,
-            args=(url, params, str(out), level, logs.current(), send),
+            args=(url, params, str(out), level, logs.current(), send, logs.configured_secrets()),
             daemon=True,
         )
         proc.start()

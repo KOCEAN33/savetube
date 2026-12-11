@@ -236,7 +236,7 @@ async def check(
             emit(log, logging.INFO, "watch.member_retry", video=video_id, cookies=profile)
             info = await _probe_as(probe, settings, video_id, profile)
     except Exception as e:
-        info, error, reason = None, logs.cut(f"{type(e).__name__}: {e}"), logs.error_text(e)
+        info, error, reason = None, logs.clip(f"{type(e).__name__}: {e}"), logs.error_text(e)
     stored_duration = None
     media = media_path(settings.archive_root, video)
     async with sessionmaker() as session:

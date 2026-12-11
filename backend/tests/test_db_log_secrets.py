@@ -15,18 +15,17 @@ CHANNEL = "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv"
 
 
 @pytest.mark.anyio
-async def test_a_refused_discord_post_logs_no_webhook_token(settings, output):  # noqa: F811 - the fixture
+async def test_a_failed_discord_post_logs_its_error_class_only(settings, output):  # noqa: F811 - the fixture
     _recording(settings, state="missed", miss_reason="ended_before_detection")
 
     async def refused(url, text):
-        request = httpx2.Request("POST", url)
-        httpx2.Response(404, request=request).raise_for_status()
+        raise httpx2.ConnectError(f"{url} refused {SECRET}", request=httpx2.Request("POST", url))
 
     await _notify(settings, refused, url=WEBHOOK)
 
     text = output.getvalue()
-    assert "event=notify.failed" in text
-    assert TOKEN not in text
+    assert "event=notify.failed kind=record_failed key=7 error=ConnectError\n" in text
+    assert SECRET not in text and TOKEN not in text
 
 
 def test_a_failed_playlist_listing_answers_a_fixed_message(settings, output):  # noqa: F811 - the fixture

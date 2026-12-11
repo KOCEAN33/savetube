@@ -35,12 +35,15 @@ _MAX_VALUE = 300
 REDACTED = "[redacted]"
 _PATTERNS = (
     # A Discord webhook URL's last segment is its token.
-    (re.compile(r"(/api/webhooks/\d+/)[\w.-]+"), rf"\g<1>{REDACTED}"),
+    (re.compile(r"(/api/(?:v\d+/)?webhooks/\d+/)[\w.-]+"), rf"\g<1>{REDACTED}"),
     # The password of a URL's userinfo, such as a libpq URL's.
-    (re.compile(r"(://[^/\s:@]+:)[^/\s@]+@"), rf"\g<1>{REDACTED}@"),
+    (re.compile(r"(://[^/\s:@]*:)[^/\s@]+@"), rf"\g<1>{REDACTED}@"),
     (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
 )
+# Longest first, so a secret that holds a shorter one goes whole.
 _secrets: tuple[str, ...] = ()
+# A stored error text's length, such as `job.log_tail`'s.
+STORED_CHARS = 4000
 # Their text names code, not data.
 _TEXTED = (AttributeError, ImportError, NameError)
 
@@ -53,6 +56,18 @@ def redact(text: str) -> str:
     for pattern, replacement in _PATTERNS:
         text = pattern.sub(replacement, text)
     return text
+
+
+def configured_secrets() -> tuple[str, ...]:
+    """The secrets `configure` was given, for a child process to configure again."""
+    return _secrets
+
+
+def clip(text: str, limit: int = _MAX_VALUE, *, tail: bool = False) -> str:
+    """`text` redacted, then cut to its first `limit` characters, or with
+    `tail` its last. A cut before the redaction could split a secret."""
+    text = redact(text)
+    return text[-limit:] if tail else text[:limit]
 
 
 def error_text(e: BaseException) -> str:
@@ -144,7 +159,7 @@ def configure(level: str, secrets: Iterable[str] = ()) -> None:
     logs at DEBUG. Alembic logs at INFO, so a migration shows each revision.
     `redact` replaces each of `secrets` from then on."""
     global _secrets
-    _secrets = tuple(s for s in secrets if s)
+    _secrets = tuple(sorted({s for s in secrets if s}, key=len, reverse=True))
     savetube_level = logging.getLevelNamesMapping()[level.upper()]
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(LogfmtFormatter())

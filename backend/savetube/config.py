@@ -1,6 +1,6 @@
 from functools import cache
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -90,7 +90,10 @@ class Settings(BaseSettings):
         held = (self.session_secret, self.oidc_client_secret, self.discord_webhook_url)
         values = [s.get_secret_value() for s in held if s is not None]
         password = urlsplit(self.database_url.get_secret_value()).password
-        return [*values, password] if password else values
+        if password:
+            # A libpq URL percent-encodes the password, and an error can show either form.
+            values += {password, unquote(password)}
+        return values
 
     @property
     def incoming_root(self) -> Path:

@@ -4,6 +4,8 @@ line or an error response."""
 import asyncio
 import io
 import logging
+import multiprocessing
+from datetime import UTC, datetime
 from typing import Annotated
 
 import httpx2
@@ -201,3 +203,67 @@ def test_a_login_and_a_refusal_log_the_subject_without_email_or_groups(issuer, o
     assert "event=auth.login sub=u1" in text
     assert "event=auth.refused sub=u1 lacks=savetube-admin" in text
     assert "k@example.test" not in text and "secret-team" not in text
+
+
+def test_a_secret_holding_a_shorter_secret_is_redacted_whole(output):
+    logs.configure("INFO", ["abc", "abcdef"])
+    assert logs.redact("key abcdef") == "key [redacted]"
+
+
+def test_redact_drops_a_versioned_webhook_token_and_a_password_without_a_user():
+    text = f"https://discord.com/api/v10/webhooks/1234/{TOKEN} redis://:pw0rd@cache.test/0"
+    assert logs.redact(text) == (
+        "https://discord.com/api/v10/webhooks/1234/[redacted] redis://:[redacted]@cache.test/0"
+    )
+
+
+def test_settings_secrets_hold_both_forms_of_a_percent_encoded_password():
+    settings = Settings(database_url="postgres://savetube:p%40ss%2Fw@db.test/savetube")
+    assert {"p%40ss%2Fw", "p@ss/w"} <= set(settings.secrets)
+
+
+def test_clip_redacts_before_it_cuts(monkeypatch):
+    monkeypatch.setattr(logs, "_secrets", (SECRET,))
+    ends = f"a long reason then {SECRET}"
+    starts = f"{SECRET} then a long reason"
+    assert logs.clip(ends, len(ends) - 3) == "a long reason then [redacted]"[: len(ends) - 3]
+    assert (
+        logs.clip(starts, len(starts) - 3, tail=True)
+        == ("[redacted] then a long reason"[-(len(starts) - 3) :])
+    )
+
+
+@pytest.mark.anyio
+async def test_a_failed_pause_check_logs_the_error_class_without_its_sql(monkeypatch, output):
+    from sqlalchemy.exc import OperationalError
+
+    from savetube.jobs import guards
+
+    def sessionmaker():
+        raise OperationalError("SELECT paused WHERE key = %(k)s", {"k": SECRET}, Exception())
+
+    monkeypatch.setattr(guards, "PAUSE_POLL_SECONDS", 0.01)
+    work = asyncio.sleep(0.05, "done")
+    assert await guards._unless_paused(sessionmaker, 1, datetime.now(UTC), work) == "done"
+
+    text = output.getvalue()
+    assert "event=job.pause_check_failed reason=OperationalError\n" in text
+    assert SECRET not in text
+
+
+def test_the_download_child_redacts_the_secrets_it_is_given(monkeypatch, output, capfd, tmp_path):
+    from savetube.jobs import runners
+
+    def leak(url, params, send):
+        logging.getLogger("savetube.test").warning("token=%s", SECRET)
+        return {}
+
+    monkeypatch.setattr(runners, "logged_download", leak)
+    monkeypatch.setattr(runners.signal, "signal", lambda *args: None)
+    _, send = multiprocessing.Pipe(duplex=False)
+
+    runners._child("u", {}, str(tmp_path / "out.json"), "INFO", {}, send, (SECRET,))
+
+    err = capfd.readouterr().err
+    assert 'msg="token=[redacted]"' in err
+    assert SECRET not in err

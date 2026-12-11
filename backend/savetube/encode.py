@@ -254,8 +254,10 @@ async def _record_failure(
     async with sessionmaker() as session:
         job = await session.get(EncodeJob, job_id)
         job.state = EncodeState.FAILED
-        job.reason = str(data.get("reason") or data.get("unreadable") or "no reason given")
-        job.log_tail = str(data["log_tail"])[-LOG_TAIL_CHARS:] if data.get("log_tail") else None
+        reason = str(data.get("reason") or data.get("unreadable") or "no reason given")
+        job.reason = logs.clip(reason, LOG_TAIL_CHARS)
+        tail = data.get("log_tail")
+        job.log_tail = logs.clip(str(tail), LOG_TAIL_CHARS, tail=True) if tail else None
         job.finished_at = now
         await session.commit()
     emit(

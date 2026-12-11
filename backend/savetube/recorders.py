@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from savetube import cookies, membership, watch
+from savetube import cookies, logs, membership, watch
 from savetube.config import Settings
 from savetube.db.models import Job, JobKind, JobState, MissReason, Video, VideoState
 from savetube.jobs.recording import (
@@ -184,7 +184,12 @@ async def _apply(
         elif kind == "not_started":
             _end(job, JobState.MISSED, now, log_tail=NOT_STARTED_LOG)
         else:
-            _end(job, JobState.FAILED, now, log_tail=outcome["error"][-LOG_TAIL_CHARS:])
+            _end(
+                job,
+                JobState.FAILED,
+                now,
+                log_tail=logs.clip(outcome["error"], LOG_TAIL_CHARS, tail=True),
+            )
             if job.video_id is not None:
                 await membership.note_level(session, job.video_id, outcome["error"])
         if job.video_id is not None:

@@ -11,7 +11,7 @@ from savetube import logs
 from savetube.config import Settings
 from savetube.db.models import Channel, Job, JobState, Video, VideoState
 
-LOG_TAIL_CHARS = 4000
+LOG_TAIL_CHARS = logs.STORED_CHARS
 TITLE_CHARS = 80
 
 

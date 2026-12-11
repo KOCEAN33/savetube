@@ -772,7 +772,7 @@ async def _record_network(r: _Run, e: Exception, present: int, *, progressed: bo
         if await r.disowned(session):
             return False
         job = await session.get(Job, r.job_id)
-        await _interrupt(session, job, f"{prefix}: {e}"[:LOG_TAIL_CHARS])
+        await _interrupt(session, job, logs.clip(f"{prefix}: {e}", LOG_TAIL_CHARS))
         await session.commit()
     r.interrupted(
         logging.WARNING,
@@ -796,7 +796,7 @@ async def _record_failed(r: _Run, e: Exception, *, gone: bool = False) -> bool:
         job = await session.get(Job, r.job_id)
         job.state = JobState.FAILED
         job.finished_at = datetime.now(UTC)
-        job.log_tail = (str(e) or type(e).__name__)[-LOG_TAIL_CHARS:]
+        job.log_tail = logs.clip(str(e) or type(e).__name__, LOG_TAIL_CHARS, tail=True)
         await membership.note_level(session, r.video_id, str(e))
         await _set_video_state(session, r.video_id, VideoState.GONE if gone else VideoState.FAILED)
         await _pin(session, r.video_id, None)

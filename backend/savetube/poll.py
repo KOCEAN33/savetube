@@ -583,7 +583,7 @@ async def _poll_source(
         async with sessionmaker() as session:
             source = await session.get(Source, source_id)
             source.last_polled_at = now
-            source.last_error = f"{type(e).__name__}: {e}"
+            source.last_error = logs.clip(f"{type(e).__name__}: {e}", logs.STORED_CHARS)
             await session.commit()
         return
 
