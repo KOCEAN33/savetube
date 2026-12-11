@@ -27,7 +27,7 @@ from savetube.db.models import Job, JobState
 from savetube.joblog import NO_MEMBER
 from savetube.jobs.archive import _media_path
 from savetube.jobs.runners import DownloadFailed, Report, Runner
-from savetube.logs import cut, emit, human_bytes, human_duration
+from savetube.logs import emit, error_text, human_bytes, human_duration
 from savetube.pipeline import prepare_incoming
 from savetube.recorder_args import Recording
 from savetube.ytdl import NotStarted, build_params, members_only, video_url
@@ -134,7 +134,7 @@ async def record(
             job=rec.job_id,
             video=rec.video_id,
             took=human_duration(time.monotonic() - started),
-            reason=cut(f"{type(e).__name__}: {e}"),
+            reason=error_text(e),
             # An expected failure is one line. Anything else needs its traceback.
             exc_info=not isinstance(e, DownloadFailed),
         )
@@ -171,7 +171,7 @@ async def _step(report: Report, name: str) -> None:
         await report({"step": name})
     except Exception as e:
         # Display only. A failure here must not fail the recording.
-        emit(log, logging.WARNING, "job.progress_failed", reason=f"{e}")
+        emit(log, logging.WARNING, "job.progress_failed", reason=error_text(e))
 
 
 async def _download(
@@ -234,7 +234,7 @@ async def _verify(media: Path, info: dict[str, Any], tools: integrity.Tools) -> 
             logging.WARNING,
             "record.integrity_failed",
             check="error",
-            reason=f"{type(e).__name__}: {e}",
+            reason=error_text(e),
         )
         return None
     emit(log, logging.INFO, "download.verified", checks=",".join(checks) or "none")
@@ -250,6 +250,6 @@ async def _with_duration(
     try:
         duration = await asyncio.to_thread(watch.probe_duration, media, tools)
     except Exception as e:
-        emit(log, logging.WARNING, "record.duration_failed", reason=f"{type(e).__name__}: {e}")
+        emit(log, logging.WARNING, "record.duration_failed", reason=error_text(e))
         return info
     return {**info, "duration": round(duration)} if duration is not None else info

@@ -22,8 +22,8 @@ def _web(args: argparse.Namespace) -> None:
     logs.emit(log, logging.INFO, "web.start", port=args.port)
     # proxy_headers off: redirect URIs come from SAVETUBE_PUBLIC_URL, so no
     # forwarded header is trusted. log_config None keeps the logfmt handler.
-    # The probes hit /healthz every few seconds, and the API logs its own
-    # writes, so the access log is for DEBUG only.
+    # No access log: its line holds the query, such as the OAuth callback's
+    # code, and the API logs its own writes.
     uvicorn.run(
         "savetube.web.app:create_app",
         factory=True,
@@ -31,7 +31,7 @@ def _web(args: argparse.Namespace) -> None:
         port=args.port,
         proxy_headers=False,
         log_config=None,
-        access_log=settings.log_level == "DEBUG",
+        access_log=False,
     )
 
 
@@ -196,5 +196,6 @@ def main() -> None:
     p.set_defaults(func=_verify_recordings)
 
     args = parser.parse_args()
-    logs.configure(get_settings().log_level)
+    settings = get_settings()
+    logs.configure(settings.log_level, settings.secrets)
     args.func(args)

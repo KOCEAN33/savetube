@@ -65,17 +65,20 @@ def test_context_fields_come_before_the_records_own():
 
 
 def test_a_traceback_follows_the_line():
+    text = "boom"
     try:
-        raise ValueError("boom")
+        raise ValueError(text)
     except ValueError:
         import sys
 
         record = _record("savetube.scheduler", logging.ERROR, "loop.failed", {"loop": "poll"})
         record.exc_info = sys.exc_info()
     first, *rest = _format(record).split("\n")
-    assert first == "ts=2026-10-21T11:44:58+09:00 level=error event=loop.failed loop=poll"
-    assert rest[0] == "Traceback (most recent call last):"
-    assert rest[-1] == "ValueError: boom"
+    assert first == (
+        "ts=2026-10-21T11:44:58+09:00 level=error event=loop.failed loop=poll error=ValueError"
+    )
+    assert rest[0].startswith(f'  File "{__file__}", line ')
+    assert text not in "\n".join(rest)
 
 
 def test_emit_names_the_event_and_keeps_field_order(caplog):

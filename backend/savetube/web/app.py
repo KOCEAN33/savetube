@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from savetube.config import Settings, get_settings
 from savetube.db import make_engine, make_sessionmaker
-from savetube.logs import emit
+from savetube.logs import emit, error_text
 from savetube.web import api, auth
 
 log = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ async def _server_error(request: Request, exc: Exception) -> PlainTextResponse:
         "web.request_failed",
         method=request.method,
         path=request.url.path,
-        error=type(exc).__name__,
+        error=error_text(exc),
         agent=request.headers.get("user-agent"),
     )
     return PlainTextResponse("Internal Server Error", status_code=500)

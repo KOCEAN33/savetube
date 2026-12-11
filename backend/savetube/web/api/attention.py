@@ -34,6 +34,7 @@ from savetube.db.models import (
 from savetube.watch import replace_active
 from savetube.web.api.deps import Session
 from savetube.web.api.jobs import job_reason
+from savetube.web.api.schemas import Redacted
 
 router = APIRouter()
 
@@ -49,9 +50,9 @@ class AttentionOut(BaseModel):
     channel_id: str | None
     title: str
     channel_name: str | None
-    detail: str | None
+    detail: Redacted | None
     # The full text behind a shortened `detail`.
-    log_tail: str | None
+    log_tail: Redacted | None
     at: datetime | None
     dismissable: bool
 

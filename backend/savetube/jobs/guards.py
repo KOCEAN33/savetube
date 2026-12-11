@@ -125,7 +125,7 @@ async def _blocked(
             count=limits.block_count,
             job=job_id,
             video=job.video_id,
-            reason=logs.cut(str(e)),
+            reason=logs.error_text(e),
         )
     return True
 
@@ -165,7 +165,7 @@ async def _profile_blocked(
             count=row.block_count,
             job=job_id,
             video=job.video_id,
-            reason=logs.cut(str(e)),
+            reason=logs.error_text(e),
         )
     return True
 

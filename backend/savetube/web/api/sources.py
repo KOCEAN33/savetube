@@ -43,6 +43,18 @@ class SourceIn(BaseModel):
     archiving: bool = False
 
 
+_LOGGED = frozenset(
+    {
+        "poll_interval_minutes",
+        "enabled",
+        "include_words",
+        "exclude_words",
+        "other_channels",
+        "archiving",
+    }
+)
+
+
 class SourcePatch(BaseModel):
     enabled: bool | None = None
     poll_interval_minutes: Annotated[int | None, Field(ge=10, le=7 * 24 * 60)] = None
@@ -118,7 +130,7 @@ async def create_sources(session: Session, body: SourceIn) -> list[SourceOut]:
             "source.create",
             source=s.id,
             url=s.url,
-            **_logged(body.model_dump(exclude={"url", "tabs"}, exclude_defaults=True)),
+            **_logged(body.model_dump(exclude_defaults=True), _LOGGED),
         )
     return [SourceOut.model_validate(s) for s in created]
 
@@ -141,7 +153,14 @@ async def update_source(
             update(Source).where(Source.parent_id == source_id).values(**inherited)
         )
     await session.commit()
-    emit(log, logging.INFO, "source.update", source=source_id, url=source.url, **_logged(changes))
+    emit(
+        log,
+        logging.INFO,
+        "source.update",
+        source=source_id,
+        url=source.url,
+        **_logged(changes, _LOGGED),
+    )
     if body.archiving and not await disabled(session, source):
         # The setting is saved, and without the request the source polls at
         # its interval.

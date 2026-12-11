@@ -576,7 +576,7 @@ async def _poll_source(
             "poll.failed",
             source=source_id,
             url=url,
-            reason=logs.cut(f"{type(e).__name__}: {e}"),
+            reason=logs.error_text(e),
             took=human_duration(time.monotonic() - started),
             exc_info=not expected,
         )

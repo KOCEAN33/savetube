@@ -13,7 +13,7 @@ from savetube.attention import dismissed, encode_failed
 from savetube.db.models import EncodeJob, EncodeSettings, EncodeState, FormatWatch, Video
 from savetube.logs import emit
 from savetube.web.api.deps import Session, _logged, call_scheduler, log
-from savetube.web.api.schemas import WordList, _Out
+from savetube.web.api.schemas import Redacted, WordList, _Out
 from savetube.words import normalize_words
 
 router = APIRouter()
@@ -41,6 +41,20 @@ class EncodeSettingsIn(BaseModel):
     still_exclude_words: WordList
 
 
+_LOGGED = frozenset(
+    {
+        "enabled",
+        "tune",
+        "cq",
+        "fps_cap",
+        "still_fps_cap",
+        "motion_threshold",
+        "still_words",
+        "still_exclude_words",
+    }
+)
+
+
 class EncodePages(BaseModel):
     """One page of each job list. Every route answers with the pages asked
     for, so a client keeps the pages it shows."""
@@ -61,8 +75,8 @@ class EncodeJobOut(_Out):
     profile: str
     source_size: int
     result_size: int | None
-    reason: str | None
-    log_tail: str | None
+    reason: Redacted | None
+    log_tail: Redacted | None
     created_at: datetime
     finished_at: datetime | None
     # A failed job the user dismissed (POST /api/attention/dismiss).
@@ -201,7 +215,7 @@ async def replace_encode_settings(
     for field, value in body:
         setattr(row, field, value)
     await session.commit()
-    emit(log, logging.INFO, "settings.encode", **_logged(body.model_dump()))
+    emit(log, logging.INFO, "settings.encode", **_logged(body.model_dump(), _LOGGED))
     return await _out(session, pages)
 
 

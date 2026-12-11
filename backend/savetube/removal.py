@@ -37,7 +37,8 @@ def _inside(root: Path, path: Path) -> Path:
     """`path` resolved, raising NotDeletable unless it lies below `root`."""
     root, resolved = root.resolve(), path.resolve()
     if resolved == root or not resolved.is_relative_to(root):
-        raise NotDeletable(f"{path} is outside {root}")
+        emit(log, logging.WARNING, "video.delete_refused", path=path, root=root)
+        raise NotDeletable("a stored path lies outside the archive")
     return resolved
 
 

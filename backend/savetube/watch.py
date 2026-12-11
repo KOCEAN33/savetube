@@ -196,7 +196,7 @@ async def watch_formats(
                     logging.ERROR,
                     "watch.failed",
                     video=video_id,
-                    reason=logs.cut(f"{type(e).__name__}: {e}"),
+                    reason=logs.error_text(e),
                     exc_info=True,
                 )
 
@@ -236,7 +236,7 @@ async def check(
             emit(log, logging.INFO, "watch.member_retry", video=video_id, cookies=profile)
             info = await _probe_as(probe, settings, video_id, profile)
     except Exception as e:
-        info, error = None, logs.cut(f"{type(e).__name__}: {e}")
+        info, error, reason = None, logs.cut(f"{type(e).__name__}: {e}"), logs.error_text(e)
     stored_duration = None
     media = media_path(settings.archive_root, video)
     async with sessionmaker() as session:
@@ -245,13 +245,19 @@ async def check(
         if info is None:
             watch.probe_error = error
             await session.commit()
-            emit(log, logging.WARNING, "watch.probe_failed", video=video_id, reason=error)
+            emit(log, logging.WARNING, "watch.probe_failed", video=video_id, reason=reason)
             return None
         if watch.stored_duration is None and media is not None:
             try:
                 stored_duration = await asyncio.to_thread(probe_duration, media, tools)
             except IntegrityFailed as e:
-                emit(log, logging.WARNING, "watch.ffprobe_failed", video=video_id, reason=str(e))
+                emit(
+                    log,
+                    logging.WARNING,
+                    "watch.ffprobe_failed",
+                    video=video_id,
+                    reason=logs.error_text(e),
+                )
             watch.stored_duration = stored_duration
             if stored_duration is not None:
                 # A recording's info dict has no duration.

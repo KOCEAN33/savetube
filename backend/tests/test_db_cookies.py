@@ -162,7 +162,7 @@ async def test_members_only_videos_wait_for_a_confirmed_member_profile(settings,
     [failed] = [r for r in caplog.records if r.getMessage() == "membership.check_failed"]
     assert failed.levelno == logging.WARNING
     assert (_fields(failed)["profile"], _fields(failed)["video"]) == ("alt", "member")
-    assert "not a bot" in _fields(failed)["reason"]
+    assert _fields(failed)["reason"] == "DownloadError"
     assert "# alt" not in caplog.text and "# main" not in caplog.text
 
     # Without a present member profile, the members-only videos are skipped again.
@@ -349,7 +349,7 @@ async def test_each_profile_account_is_read_once_per_file_content(settings, capl
     [failed] = [r for r in caplog.records if r.getMessage() == "cookies.account_failed"]
     assert (failed.levelno, _fields(failed)) == (
         logging.WARNING,
-        {"profile": "alt", "reason": "not signed in"},
+        {"profile": "alt", "reason": "NotSignedIn"},
     )
     assert failed.exc_info is None
     [ok] = [r for r in caplog.records if r.getMessage() == "cookies.account"]

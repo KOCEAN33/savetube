@@ -226,7 +226,7 @@ async def track(
                     logging.ERROR,
                     "encode.swap_failed",
                     job=job_id,
-                    reason=logs.cut(f"{type(e).__name__}: {e}"),
+                    reason=logs.error_text(e),
                     exc_info=True,
                 )
 
@@ -302,7 +302,14 @@ async def _take_done(
             row.finished_at = now
             _take_fields(row, data)
             await session.commit()
-        emit(log, logging.WARNING, "encode.rejected", job=job_id, video=job.video_id, reason=reason)
+        emit(
+            log,
+            logging.WARNING,
+            "encode.rejected",
+            job=job_id,
+            video=job.video_id,
+            reason=logs.error_text(e),
+        )
         return
     done_json.unlink(missing_ok=True)
     emit(

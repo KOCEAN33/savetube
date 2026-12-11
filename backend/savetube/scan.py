@@ -116,7 +116,7 @@ async def _profile_tabs(
             "scan.profile_failed",
             url=base,
             profile=profile,
-            reason=logs.cut(f"{type(failure).__name__}: {failure}"),
+            reason=logs.error_text(failure),
             exc_info=not isinstance(failure, DownloadError | TimeoutError),
         )
         return None

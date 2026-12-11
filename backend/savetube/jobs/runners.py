@@ -165,7 +165,7 @@ async def pump_progress(
             await report(message)
         except Exception as e:
             # Progress is for display. The download goes on without it.
-            emit(log, logging.WARNING, "job.progress_failed", reason=f"{e}")
+            emit(log, logging.WARNING, "job.progress_failed", reason=logs.error_text(e))
 
     loop.add_reader(fd, readable)
     try:

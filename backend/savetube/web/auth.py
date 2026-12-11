@@ -156,7 +156,6 @@ def install(app: FastAPI, settings: Settings) -> None:
                 "auth.refused",
                 sub=claims.get("sub"),
                 lacks=settings.oidc_required_group,
-                groups=",".join(groups),
             )
             request.session.clear()
             return PlainTextResponse("forbidden: missing required group", status_code=403)
@@ -164,7 +163,7 @@ def install(app: FastAPI, settings: Settings) -> None:
             log,
             logging.INFO,
             "auth.login",
-            user=userinfo.get("email") or claims.get("email") or claims["sub"],
+            sub=claims["sub"],
         )
         next_path = _safe_next(request.session.get(SESSION_NEXT))
         request.session.clear()

@@ -238,7 +238,7 @@ async def check_channel(
                     "live.probe_failed",
                     video=video_id,
                     channel=name,
-                    reason=logs.cut(str(e)),
+                    reason=logs.error_text(e),
                 )
                 seen[video_id] = None
     finally:
@@ -352,7 +352,7 @@ async def check_logged(
                 logging.WARNING if expected else logging.ERROR,
                 "live.check_failed",
                 channel=name,
-                reason=logs.cut(f"{type(e).__name__}: {e}"),
+                reason=logs.error_text(e),
                 exc_info=not expected,
             )
             return []

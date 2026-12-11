@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from savetube import words
 from savetube.db.models import Channel, Source, SourceKind, Video, VideoSource, VideoState
+from savetube.logs import error_text
 from savetube.sources import InvalidSourceUrl, Tab
 from savetube.sources import parse as parse_source_url
 
@@ -62,7 +63,7 @@ async def call_scheduler(
             status_code=504, detail=f"the scheduler did not answer within {seconds} s"
         ) from None
     except httpx2.HTTPError as e:
-        failed(502, f"{type(e).__name__}: {e}")
+        failed(502, error_text(e))
         raise HTTPException(
             status_code=502, detail=f"the scheduler is unreachable: {type(e).__name__}"
         ) from None
@@ -107,10 +108,13 @@ def _channel_videos():
     return uploaded.union(listed).subquery()
 
 
-def _logged(fields: dict[str, Any]) -> dict[str, Any]:
-    """Settings fields for a log line: a word list as its count."""
+def _logged(fields: dict[str, Any], names: Collection[str]) -> dict[str, Any]:
+    """The named settings fields for a log line, never a whole body: a word
+    list as its count."""
     out = {}
     for k, v in fields.items():
+        if k not in names:
+            continue
         if isinstance(v, list):
             out[k] = len(v)
         elif isinstance(v, bool):

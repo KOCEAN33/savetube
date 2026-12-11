@@ -14,7 +14,7 @@ from sqlalchemy.types import Text
 from savetube.attention import dismissed_job, record_failed, signed_out
 from savetube.config import Settings
 from savetube.db.models import Channel, CookieProfile, Job, Notification, Video
-from savetube.logs import emit
+from savetube.logs import emit, error_text
 from savetube.ytdl import strip_noise
 
 log = logging.getLogger(__name__)
@@ -110,7 +110,14 @@ async def notify(
             try:
                 await post(url, m.text)
             except httpx2.HTTPError as e:
-                emit(log, logging.WARNING, "notify.failed", kind=m.kind, key=m.key, error=str(e))
+                emit(
+                    log,
+                    logging.WARNING,
+                    "notify.failed",
+                    kind=m.kind,
+                    key=m.key,
+                    error=error_text(e),
+                )
                 continue
             session.add(Notification(kind=m.kind, key=m.key))
             await session.commit()

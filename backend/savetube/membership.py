@@ -198,7 +198,7 @@ async def _check(
                     logging.WARNING,
                     "membership.check_failed",
                     **fields,
-                    reason=logs.cut(f"{type(e).__name__}: {e}"),
+                    reason=logs.error_text(e),
                     exc_info=not expected,
                 )
                 return not youtube_block(str(e))

@@ -444,7 +444,7 @@ class _Run:
             await self.report({"step": name})
         except Exception as e:
             # Display only. A failure here must not fail a stored download.
-            emit(log, logging.WARNING, "job.progress_failed", reason=f"{e}")
+            emit(log, logging.WARNING, "job.progress_failed", reason=logs.error_text(e))
 
 
 def _params(
@@ -759,7 +759,7 @@ async def _another_plays(r: _Run, settings: Settings) -> bool | None:
     except TimeoutError:
         return None
     except Exception as e:
-        emit(log, logging.INFO, "job.control_refused", video=other, reason=logs.cut(f"{e}"))
+        emit(log, logging.INFO, "job.control_refused", video=other, reason=logs.error_text(e))
         return False
     return True
 
@@ -811,7 +811,7 @@ async def _record_failed(r: _Run, e: Exception, *, gone: bool = False) -> bool:
         **r.described,
         attempt=r.attempt_label,
         took=human_duration(time.monotonic() - r.started),
-        reason=logs.cut(f"{type(e).__name__}: {e}"),
+        reason=logs.error_text(e),
         # An expected failure is one line. Anything else needs its traceback.
         exc_info=not isinstance(e, (DownloadFailed, replace.ReplaceFailed)),
     )

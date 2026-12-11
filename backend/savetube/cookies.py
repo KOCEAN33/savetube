@@ -130,13 +130,12 @@ async def _read_account(
             path = cookiefile(settings, profile, Path(private))
             name, handle = await asyncio.to_thread(reader, path)
     except Exception as e:
-        reason = str(e) if isinstance(e, NotSignedIn) else f"{type(e).__name__}: {e}"
         emit(
             log,
             logging.WARNING,
             "cookies.account_failed",
             profile=profile,
-            reason=logs.cut(reason),
+            reason=logs.error_text(e),
             exc_info=not isinstance(e, YoutubeDLError | NotSignedIn),
         )
         values: dict[str, Any] = dict(account_name=None, account_handle=None, account_digest=None)

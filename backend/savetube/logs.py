@@ -2,17 +2,25 @@
 
 A savetube line is an event with fields: `emit(log, logging.INFO, "job.start",
 job=230)`. A library line keeps its logger name and message.
+
+Every value passes `redact` and `cut`, and an exception shows as its
+`error_text` and a stack of frames, never its text: library text can carry a
+URL with its token, a cookie, or a user's input.
 """
 
 import contextlib
 import contextvars
 import logging
+import re
 import sys
 import time
-from collections.abc import Callable, Iterator, Mapping
+import traceback
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import datetime
 from types import MappingProxyType
 from typing import Any
+
+import psycopg
 
 from savetube.tz import TIMEZONE
 
@@ -24,9 +32,61 @@ _context: contextvars.ContextVar[Mapping[str, Any]] = contextvars.ContextVar(
 PROGRESS_EVERY = 60
 _MAX_VALUE = 300
 
+REDACTED = "[redacted]"
+_PATTERNS = (
+    # A Discord webhook URL's last segment is its token.
+    (re.compile(r"(/api/webhooks/\d+/)[\w.-]+"), rf"\g<1>{REDACTED}"),
+    # The password of a URL's userinfo, such as a libpq URL's.
+    (re.compile(r"(://[^/\s:@]+:)[^/\s@]+@"), rf"\g<1>{REDACTED}@"),
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
+)
+_secrets: tuple[str, ...] = ()
+# Their text names code, not data.
+_TEXTED = (AttributeError, ImportError, NameError)
+
+
+def redact(text: str) -> str:
+    """`text` without the configured secrets, webhook tokens, URL passwords and
+    email addresses."""
+    for secret in _secrets:
+        text = text.replace(secret, REDACTED)
+    for pattern, replacement in _PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def error_text(e: BaseException) -> str:
+    """One part per exception of the chain, outermost first, joined with `: `."""
+    parts = []
+    seen: set[int] = set()
+    current: BaseException | None = e
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        parts.append(_error_part(current))
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    return ": ".join(parts)
+
+
+def _error_part(e: BaseException) -> str:
+    name = type(e).__name__
+    if isinstance(e, BaseExceptionGroup):
+        return f"{name}({', '.join(error_text(m) for m in e.exceptions)})"
+    if isinstance(e, _TEXTED):
+        return f"{name} {e}"
+    if isinstance(e, psycopg.Error):
+        return " ".join(p for p in (name, e.sqlstate, e.diag.constraint_name) if p)
+    return name
+
+
+def _stack(e: BaseException) -> str:
+    frames = traceback.StackSummary.extract(traceback.walk_tb(e.__traceback__))
+    return "".join(frames.format()).rstrip("\n")
+
 
 def _value(v: Any) -> str:
-    s = str(v)
+    s = cut(redact(str(v))) or ""
     if s and not any(c in s for c in ' "=\\') and s.isprintable():
         return s
     escaped = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
@@ -51,10 +111,11 @@ class LogfmtFormatter(logging.Formatter):
             parts.append(f"logger={record.name}")
             parts += _pairs(ctx)
             parts.append(f"msg={_value(record.getMessage())}")
-        line = " ".join(parts)
-        if record.exc_info:
-            line += "\n" + self.formatException(record.exc_info)
-        return line
+        exc = record.exc_info[1] if record.exc_info else None
+        if exc is None:
+            return " ".join(parts)
+        parts.append(f"error={_value(error_text(exc))}")
+        return " ".join(parts) + "\n" + _stack(exc)
 
 
 def emit(
@@ -78,9 +139,12 @@ def current() -> dict[str, Any]:
     return dict(_context.get())
 
 
-def configure(level: str) -> None:
+def configure(level: str, secrets: Iterable[str] = ()) -> None:
     """One stderr handler. Libraries log at WARNING, or at INFO when savetube
-    logs at DEBUG. Alembic logs at INFO, so a migration shows each revision."""
+    logs at DEBUG. Alembic logs at INFO, so a migration shows each revision.
+    `redact` replaces each of `secrets` from then on."""
+    global _secrets
+    _secrets = tuple(s for s in secrets if s)
     savetube_level = logging.getLevelNamesMapping()[level.upper()]
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(LogfmtFormatter())
@@ -93,7 +157,7 @@ def configure(level: str) -> None:
 
 class YtdlpLogger:
     """yt-dlp's `logger` param. Its errors log at DEBUG, because the caller logs
-    the same text as `reason=`."""
+    the failure as `reason=`."""
 
     _log = logging.getLogger("savetube.ytdlp")
 

@@ -1,5 +1,6 @@
 from functools import cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -82,6 +83,14 @@ class Settings(BaseSettings):
     def conninfo(self) -> str:
         """The libpq URL as given, for procrastinate."""
         return self.database_url.get_secret_value()
+
+    @property
+    def secrets(self) -> list[str]:
+        """Every secret value, for the log redactor."""
+        held = (self.session_secret, self.oidc_client_secret, self.discord_webhook_url)
+        values = [s.get_secret_value() for s in held if s is not None]
+        password = urlsplit(self.database_url.get_secret_value()).password
+        return [*values, password] if password else values
 
     @property
     def incoming_root(self) -> Path:
