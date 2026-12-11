@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # Seconds from login until the session ends. Also the longest a user
     # removed from the required group keeps access, because the session holds
     # the groups read at login.
-    session_max_age: int = 24 * 3600
+    session_max_age: int = 7 * 24 * 3600
 
     oidc_issuer: str = "https://auth.hiriri.com"
     oidc_client_id: str = ""
