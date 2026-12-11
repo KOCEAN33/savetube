@@ -26,7 +26,9 @@ Work not scheduled yet. An item leaves when it is built or rejected.
 - The worker swallows the finish error for any queue row already `failed`. Only the reclaim fails one today.
 - The format fallback treats any HLS run that ends "The downloaded file is empty" with no bytes as a refused format, whatever the cause. The cap of 3 per attempt bounds it.
 - A playlist listing can name the group channel for a member's video, which leaves an empty group channel row once the download stores the video under the member.
-- The scheduler logs `live.check_failed reason="HTTPError: HTTP Error 404: Not Found"` every minute for several channels, VESPERBELL and 猫汰つな among them. The cause is not investigated.
+- The scheduler logs `live.check_failed reason=HTTPError` every minute for several channels, VESPERBELL and 猫汰つな among them. The cause is not investigated.
+- Failure lines log the exception class only (`logs.error_text`), and no column keeps the text for `membership.check_failed`, `live.probe_failed`, `live.check_failed`, `scan.profile_failed`, `scan.failed`, `cookies.account_failed`, `staging.move_failed`, `audio.failed`, `audio.skipped`, `record.integrity_failed`, `record.duration_failed`, `job.progress_failed`, `job.pause_check_failed`, `job.control_refused`, `encode.swap_failed`, `watch.failed`, `watch.ffprobe_failed` and `notify.failed`. Diagnosing one of them needs a stored reason or a caller-safe message from savetube's own exception.
+- `encode.py` stores a `Rejected` reason without `logs.clip`; the API redacts it on read. `watch.py` cuts a stored `probe_error` without the `…` marker.
 - After a profile pause ends, every waiting job of that profile may dispatch at once, and each refusal costs a quick run. The YouTube block runs one probe job instead (`concurrency`).
 - The replace run's 403 client fallback and profile block have no test, and migration `0030` has none either.
 
@@ -37,4 +39,5 @@ Work not scheduled yet. An item leaves when it is built or rejected.
 - `jobs/guards.py` and `jobs/job.py` import private names (`_interrupt`, `_owner_lost` and others) from sibling modules.
 - pyright flags `jobs/job.py` `failed + 1`, where `session.scalar` can return None. pyright is not in `make lint`.
 - `frontend/src/pages/channel/archive-section.tsx` is 450 lines.
+- actionlint reports three findings in `image.yml`'s deploy job: `create-github-app-token` `client-id` against `app-id`, and shellcheck SC2337 on the `grep -q` pipe of the chartRevision check.
 - The "Audio only" player is too narrow to seek comfortably. The `<audio>` in `frontend/src/components/video-player.tsx` sets no width, so Chrome draws its default width. Low priority, because the video player is the main view.
