@@ -186,6 +186,40 @@ async def test_the_mover_touches_nothing_while_staging_is_unmounted(settings, ca
     assert len(_events(caplog, "staging.unmounted")) == 1
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("case", ["channel_dir", "type_dir", "dotdot", "absolute", "symlink"])
+async def test_the_mover_refuses_a_dir_path_that_is_not_one_video_directory(
+    settings, tmp_path, caplog, case
+):
+    import logging
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    linked = settings.archive_root / "B [UC2]"
+    linked.mkdir(parents=True)
+    (linked / "videos").symlink_to(outside)
+    dir_path = {
+        "channel_dir": "A [UC1]",
+        "type_dir": "A [UC1]/videos",
+        "dotdot": "A [UC1]/../escaped",
+        "absolute": str(outside / "s1"),
+        "symlink": "B [UC2]/videos/s1",
+    }[case]
+    staged = _staged_rows(settings)
+    _sql(settings, f"UPDATE video SET dir_path = '{dir_path}' WHERE id = 's1'")
+
+    with caplog.at_level(logging.INFO, logger="savetube"):
+        video = await _move(staged)
+
+    assert video.state is VideoState.STAGED
+    assert (staged.staging_root / "ready" / "s1" / "s1.mkv").is_file()
+    assert list(outside.iterdir()) == [] and not (settings.archive_root.parent / "escaped").exists()
+    assert not (settings.archive_root / "A [UC1]").exists()
+    assert not settings.incoming_root.exists()
+    [line] = _events(caplog, "staging.refused")
+    assert _fields(line)["video"] == "s1"
+
+
 def test_api_counts_the_videos_waiting_on_staging(settings):
     _sql(
         settings,

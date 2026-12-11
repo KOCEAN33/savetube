@@ -123,6 +123,42 @@ def test_delete_refuses_a_directory_outside_the_archive_root(settings, monkeypat
     assert _video_row(settings)[:3] == ("complete", "../outside", 12)
 
 
+def _escape_cases(settings, tmp_path):
+    """dir_path values that name something other than one video's directory, each with
+    the directory a delete through it would destroy."""
+    outside = tmp_path / "outside"
+    (outside / "keep").mkdir(parents=True)
+    (outside / "keep" / "keep.mkv").write_bytes(b"k")
+    linked = settings.archive_root / "B [UC2]"
+    linked.mkdir()
+    (linked / "videos").symlink_to(outside)
+    return {
+        "channel_dir": ("A [UC1]", settings.archive_root / "A [UC1]"),
+        "type_dir": ("A [UC1]/lives", settings.archive_root / "A [UC1]" / "lives"),
+        "dotdot": ("A [UC1]/lives/..", settings.archive_root / "A [UC1]"),
+        "absolute": (str(outside / "keep"), outside / "keep"),
+        "symlink": ("B [UC2]/videos/keep", outside / "keep"),
+    }
+
+
+@pytest.mark.parametrize("case", ["channel_dir", "type_dir", "dotdot", "absolute", "symlink"])
+def test_delete_refuses_a_dir_path_that_is_not_one_video_directory(
+    settings, monkeypatch, tmp_path, caplog, case
+):
+    video, original = _stored(settings)
+    dir_path, victim = _escape_cases(settings, tmp_path)[case]
+    _sql(settings, f"UPDATE video SET dir_path = '{dir_path}' WHERE id = 'v1'")
+
+    with caplog.at_level(logging.WARNING, logger="savetube"):
+        r, *_ = _delete(settings, monkeypatch)
+
+    assert r.status_code == 409
+    assert victim.is_dir() and (video / "v1.mkv").is_file() and original.is_dir()
+    assert _video_row(settings)[:2] == ("complete", dir_path)
+    [line] = _events(caplog, "video.delete_refused")
+    assert _fields(line)["video"] == "v1"
+
+
 @pytest.mark.parametrize(
     "busy",
     [

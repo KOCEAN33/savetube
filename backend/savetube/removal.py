@@ -5,7 +5,7 @@ import asyncio
 import contextlib
 import logging
 import shutil
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -22,7 +22,7 @@ from savetube.db.models import (
 )
 from savetube.logs import emit, human_bytes
 from savetube.storage import dir_size
-from savetube.watch import originals_dir
+from savetube.watch import ORIGINALS_DIR
 
 log = logging.getLogger(__name__)
 
@@ -33,23 +33,50 @@ class NotDeletable(Exception):
     """The video has no stored files to delete, or something writes them now."""
 
 
-def _inside(root: Path, path: Path) -> Path:
-    """`path` resolved, raising NotDeletable unless it lies below `root`."""
-    root, resolved = root.resolve(), path.resolve()
-    if resolved == root or not resolved.is_relative_to(root):
-        emit(log, logging.WARNING, "video.delete_refused", path=path, root=root)
-        raise NotDeletable("a stored path lies outside the archive")
-    return resolved
+class UnsafePath(ValueError):
+    """A stored path that does not name one plain directory of the expected depth below its root."""
+
+
+def contained(root: Path, rel: str, depth: int) -> Path:
+    """`root / rel`, raising UnsafePath unless `rel` is a relative path of exactly `depth`
+    parts without `..`, and no symlink on the way leads out of the plain path under `root`.
+    A row's `dir_path` steers deletes and moves, so the path is checked, not trusted."""
+    parts = PurePosixPath(rel)
+    if parts.is_absolute() or ".." in parts.parts:
+        raise UnsafePath("the path is absolute or holds '..'")
+    if len(parts.parts) != depth:
+        raise UnsafePath(f"the path does not have {depth} parts")
+    target = root.resolve() / parts
+    if target.resolve() != target:
+        raise UnsafePath("the path passes through a symlink")
+    return target
+
+
+def _inside(root: Path, rel: str, depth: int, video_id: str) -> Path:
+    try:
+        return contained(root, rel, depth)
+    except UnsafePath as e:
+        emit(
+            log,
+            logging.WARNING,
+            "video.delete_refused",
+            video=video_id,
+            path=rel,
+            root=root,
+            reason=str(e),
+        )
+        raise NotDeletable("a stored path lies outside the archive") from None
 
 
 def _targets(settings: Settings, video: Video) -> list[Path]:
-    """The video's directory in the tree, its kept original and its staged copy."""
+    """The video's directory in the tree, its kept original and its staged copy.
+    Every path is checked before the caller removes any."""
     root = settings.archive_root
-    found = [_inside(root, originals_dir(root, video.id))]
+    found = [_inside(root / ORIGINALS_DIR, video.id, 1, video.id)]
     if video.dir_path:
-        found.append(_inside(root, root / video.dir_path))
+        found.append(_inside(root, video.dir_path, 3, video.id))
     if video.state is VideoState.STAGED and settings.ready_root is not None:
-        found.append(_inside(settings.ready_root, settings.ready_root / video.id))
+        found.append(_inside(settings.ready_root, video.id, 1, video.id))
     return found
 
 
