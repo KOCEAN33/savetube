@@ -346,9 +346,11 @@ async def end_watches(sessionmaker: async_sessionmaker, settings: Settings, now:
                 continue
             original = "none"
             if watch.original_path is not None and watch.original_until is None:
-                _drop_original_dir(settings.archive_root, watch.video_id)
-                watch.original_path = None
-                original = "deleted"
+                if _drop_original_dir(settings.archive_root, watch.video_id):
+                    watch.original_path = None
+                    original = "deleted"
+                else:
+                    original = "kept"
             elif watch.original_path is not None:
                 original = "kept"
             watch.ended_at = now
@@ -372,7 +374,8 @@ async def drop_originals(
         for watch in due:
             if await replace_active(session, watch.video_id) is not None:
                 continue
-            _drop_original_dir(settings.archive_root, watch.video_id)
+            if not _drop_original_dir(settings.archive_root, watch.video_id):
+                continue
             watch.original_path = None
             watch.original_until = None
             emit(log, logging.INFO, "watch.original_deleted", video=watch.video_id)
@@ -385,8 +388,12 @@ def originals_dir(archive_root: Path, video_id: str) -> Path:
     return contained(archive_root, f"{ORIGINALS_DIR}/{video_id}", 2)
 
 
-def _drop_original_dir(archive_root: Path, video_id: str) -> None:
+def _drop_original_dir(archive_root: Path, video_id: str) -> bool:
+    """Delete the video's originals directory. False, with a `video.path_refused` line and
+    nothing deleted, when its path is refused."""
     try:
         shutil.rmtree(originals_dir(archive_root, video_id), ignore_errors=True)
     except UnsafePath as e:
         emit(log, logging.WARNING, "video.path_refused", video=video_id, reason=str(e))
+        return False
+    return True

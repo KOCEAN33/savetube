@@ -468,6 +468,11 @@ async def test_a_symlinked_originals_directory_is_refused_and_nothing_in_it_goes
     assert (elsewhere / "v1" / "v1.mkv").read_bytes() == b"recording"
     [line] = _events(caplog, "video.path_refused")
     assert _fields(line)["video"] == "v1"
+    assert _events(caplog, "watch.original_deleted") == []
+    [(path, kept_until)] = _sql_rows(
+        settings, "SELECT original_path, original_until FROM format_watch"
+    )
+    assert path == ".originals/v1/v1.mkv" and kept_until is not None
 
 
 @pytest.mark.anyio

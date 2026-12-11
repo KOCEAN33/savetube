@@ -835,6 +835,26 @@ async def test_a_stored_file_changed_since_queueing_fails_the_result(settings, t
 
 @needs_ffmpeg
 @pytest.mark.anyio
+async def test_a_result_fails_when_the_originals_directory_is_refused(settings, tmp_path):
+    t = datetime.now(UTC)
+    source, directory, job, result = await _with_result(settings, tmp_path, t)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (settings.archive_root / ".originals").symlink_to(elsewhere)
+    _done(settings, job, result, t)
+
+    await _step(settings, now=t + timedelta(minutes=1))
+
+    row = _state(settings, job["job_id"])
+    assert row.state == "failed" and "originals" in row.reason
+    assert (directory / "v1.mp4").read_bytes() == source.read_bytes()
+    assert sorted(p.name for p in directory.iterdir()) == ["v1.mp4"]
+    assert list(elsewhere.iterdir()) == []
+    assert _video(settings).format_id == "137+140"
+
+
+@needs_ffmpeg
+@pytest.mark.anyio
 async def test_a_result_waits_while_a_replace_is_queued(settings, tmp_path):
     t = datetime.now(UTC)
     source, directory, job, result = await _with_result(settings, tmp_path, t)
