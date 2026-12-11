@@ -1,7 +1,7 @@
 name: test
 
 # Renovate lands an automerged update on develop only after these pass on its
-# renovate/ branch. image.yml calls this workflow, so a release builds only after it passes.
+# renovate/ branch. image.yml calls this workflow, so a release builds only after both jobs pass.
 on:
   push:
     branches: [develop, "renovate/**"]
@@ -24,7 +24,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30

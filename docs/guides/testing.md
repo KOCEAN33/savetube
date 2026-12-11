@@ -10,12 +10,13 @@ make check-db
 
 Tests that need ffmpeg use Homebrew `ffmpeg` and `ffprobe` on this Mac. Without them on PATH they skip.
 
-CI runs the whole suite, DB tests included: the `backend` job of `.github/workflows/test.yml` starts a `postgres:18` service container, production's major version, and installs ffmpeg from apt. With `CI=true` and `SAVETUBE_TEST_DATABASE_URL` unset, `conftest.py` stops the run with a usage error instead of skipping. `image.yml` calls `test.yml`, so a release builds no image unless the suite passes on that commit. The suite takes about 25 minutes, serially.
+CI runs the whole suite, DB tests included: the `backend` job of `.github/workflows/test.yml` starts a `postgres:18` service container, production's major version, and installs ffmpeg from apt. With `CI=true` and `SAVETUBE_TEST_DATABASE_URL` unset, `conftest.py` stops the run with a usage error instead of skipping. `image.yml` calls `test.yml`, so a release builds no image unless both `test.yml` jobs, `backend` and `frontend`, pass on that commit. The suite takes about 25 minutes, serially.
 
-To repeat the CI run locally, start a throwaway server on a free port and point the suite at it:
+To repeat the CI run locally, start a throwaway server on a free port, wait until it accepts TCP connections, and point the suite at it. `pg_isready` without `-h` checks the Unix socket, which answers while initdb's temporary server runs:
 
 ```sh
 docker run -d --name savetube-ci-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:18
+until docker exec savetube-ci-pg pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done
 CI=true SAVETUBE_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:<port>/postgres uv run --project backend pytest -q backend/tests
 docker rm -f savetube-ci-pg
 ```
