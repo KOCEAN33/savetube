@@ -314,6 +314,20 @@ def test_an_empty_required_group_fails_the_render_unless_any_user_is_allowed_out
         assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in names, role
 
 
+def test_a_blank_required_group_counts_as_empty():
+    out = helm_template(VALUES | {"oidc": {"clientId": "391734900258046999", "requiredGroup": " "}})
+    assert out.returncode != 0
+    assert "oidc.requiredGroup" in out.stderr and "oidc.allowAnyUser" in out.stderr
+
+    values = VALUES | {
+        "oidc": {"clientId": "391734900258046999", "requiredGroup": " ", "allowAnyUser": True}
+    }
+    (web,) = pod_spec(one(render(values), "Deployment", "savetube-web"))["containers"]
+    env = {e["name"]: e.get("value") for e in web["env"]}
+    assert env["SAVETUBE_OIDC_ALLOW_ANY_USER"] == "true"
+    assert "SAVETUBE_OIDC_REQUIRED_GROUP" not in env
+
+
 def test_a_required_group_renders_no_any_user_switch():
     (web,) = pod_spec(one(render(), "Deployment", "savetube-web"))["containers"]
     assert "SAVETUBE_OIDC_ALLOW_ANY_USER" not in [e["name"] for e in web["env"]]

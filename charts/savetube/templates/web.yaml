@@ -91,7 +91,7 @@ spec:
             {{- end }}
             - name: SAVETUBE_OIDC_CLIENT_ID
               value: {{ required "oidc.clientId is required" .Values.oidc.clientId | quote }}
-            {{- if .Values.oidc.requiredGroup }}
+            {{- if trim .Values.oidc.requiredGroup }}
             - name: SAVETUBE_OIDC_REQUIRED_GROUP
               value: {{ .Values.oidc.requiredGroup | quote }}
             {{- else if .Values.oidc.allowAnyUser }}
