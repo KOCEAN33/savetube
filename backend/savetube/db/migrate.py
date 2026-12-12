@@ -1,10 +1,30 @@
+import logging
+
+import psycopg
 from alembic import command
 from alembic.config import Config
 from procrastinate import SyncPsycopgConnector
 from procrastinate.schema import SchemaManager
+from psycopg import sql
 
 from savetube.config import Settings
 from savetube.db import PSYCOPG_CONNECT_ARGS
+from savetube.logs import emit
+
+log = logging.getLogger(__name__)
+
+# The login of web, worker, scheduler and recorder: rows only, no DDL. migrate runs
+# as the schema owner, so the default privileges below cover what it creates later.
+APP_ROLE = "savetube_app"
+
+_APP_ROLE_GRANTS = (
+    "GRANT USAGE ON SCHEMA public TO {role}",
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role}",
+    "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}",
+    "ALTER DEFAULT PRIVILEGES IN SCHEMA public"
+    " GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {role}",
+    "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {role}",
+)
 
 
 def alembic_config(url: str) -> Config:
@@ -22,7 +42,18 @@ def _procrastinate_installed(connector: SyncPsycopgConnector) -> bool:
     return bool(row["present"])
 
 
-def migrate(settings: Settings) -> None:
+def _grant_app_role(conninfo: str, role: str) -> None:
+    """A database whose cluster has no such role yet, such as one created before the
+    role, migrates anyway; the next migrate after the role exists grants it."""
+    with psycopg.connect(conninfo, **PSYCOPG_CONNECT_ARGS) as conn:
+        if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone() is None:
+            emit(log, logging.WARNING, "migrate.app_role_missing", role=role)
+            return
+        for statement in _APP_ROLE_GRANTS:
+            conn.execute(sql.SQL(statement).format(role=sql.Identifier(role)))
+
+
+def migrate(settings: Settings, app_role: str = APP_ROLE) -> None:
     """Install procrastinate's schema on an empty database, then run alembic.
 
     procrastinate ships its own SQL migrations. A procrastinate upgrade that adds
@@ -37,3 +68,4 @@ def migrate(settings: Settings) -> None:
     finally:
         connector.close()
     command.upgrade(alembic_config(settings.sqlalchemy_url), "head")
+    _grant_app_role(settings.conninfo, app_role)
