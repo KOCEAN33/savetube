@@ -30,7 +30,9 @@ FORMAT_SORT = ["res", "fps", "hdr:12", "vcodec:av01"]
 load_all_plugins()
 
 # yt-dlp's `-t sleep` preset. The yt-dlp wiki puts the limits near 300
-# videos/hour as a guest and 2000/hour logged in.
+# videos/hour as a guest and 2000/hour logged in, and warns that a logged-in
+# account risks a temporary or permanent ban:
+# https://github.com/yt-dlp/yt-dlp/wiki/Extractors#youtube
 _SLEEP = {
     "sleep_interval_requests": 0.75,
     "sleep_interval": 10,

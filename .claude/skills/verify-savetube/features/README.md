@@ -9,20 +9,6 @@ The maintained source for proving the user-facing behavior of savetube. Read thi
 - `pw` stands for `.claude/skills/verify-savetube/scripts/pw "$RUN"`. The first command of a session is `pw open "$base/" --browser=chrome`.
 - Every recipe starts from a fresh seed unless its preconditions say otherwise.
 
-## Seed
-
-`e2e/seed.py` is the source. What the recipes rely on:
-
-| Row | Value |
-|---|---|
-| Channels | `E2E Main` (`UCe2eMainChannel000000001`), `E2E Other` (`UCe2eOtherChannel00000002`) |
-| Playable video | `e2ePlay0001`, "Playable smoke video", 2 s H.264 with AAC, a real file with audio copy and English subtitles |
-| Running download | `e2eRun00001`, "Downloading upload", 42 % |
-| Queued jobs | archive of `e2ePend0001` "Waiting upload", replace of `e2eVideo002` "Second upload" with format 299 |
-| Failed jobs | `e2eFail0001` "Broken upload", 3 attempts, retryable. `e2eGone0001` "Removed upload", video state `gone`, counts as resolved |
-| Download settings | max concurrent 2, rate limit 5 MB/s, daily limit 20, window off |
-| Format watch | on `e2ePlay0001`: stored 137 and 140, offered 251 (Opus) |
-
 ## Driving conventions
 
 - Target by role and accessible name first, then by id. Never by ref, position, or copy text outside a name.

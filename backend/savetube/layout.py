@@ -24,7 +24,10 @@ class VideoType(enum.StrEnum):
 
 
 def classify(info: Mapping[str, Any], *, from_shorts_tab: bool = False) -> VideoType:
-    """First match wins: members, then lives, then shorts, then videos."""
+    """First match wins: members, then lives, then shorts, then videos.
+
+    `availability` and `live_status` are fields of yt-dlp's info dict and of its
+    output template, so a listing entry and a stored `.info.json` classify alike."""
     if info.get("availability") == "subscriber_only":
         return VideoType.MEMBERS
     if info.get("live_status") in LIVE_STATUSES:

@@ -614,7 +614,8 @@ def _assert_failed(settings, job, data):
     ]
     moved = json.loads((failed / f"{job['job_id']}.json").read_text())
     assert moved["reason"] and moved["failed_at"]
-    # The failed job file carries {reason, log_tail, failed_at} (encode.md, Job files).
+    # The failed job file carries {reason, log_tail, failed_at}, per the media-encoder
+    # job-file contract.
     assert {k: v for k, v in moved.items() if k not in ("reason", "log_tail", "failed_at")} == data
     assert not list((_enc(settings) / "done").iterdir())
     row = _state(settings, job["job_id"])
@@ -776,7 +777,7 @@ def _larger_than_source(source, out, tmp_path):
     return _encode(source, out, extra=attach)
 
 
-# Each row breaks one check of encode.md "Checking and swapping a result", and the
+# Each row breaks one check of `savetube.encode._check`, and the
 # reason must name it.
 @needs_ffmpeg
 @pytest.mark.anyio

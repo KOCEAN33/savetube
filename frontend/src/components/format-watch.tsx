@@ -87,7 +87,7 @@ function summary(w: FormatWatch): string {
     })
       .filter(Boolean)
       .join(" + ")
-    // An automatic replace starts only once no download waits (archive.md, Download limits).
+    // An automatic replace starts only once no archive download waits (the scheduler's dispatch).
     const when =
       r.state === "running"
         ? "replacing now"

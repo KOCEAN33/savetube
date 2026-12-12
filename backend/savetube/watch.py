@@ -1,6 +1,8 @@
 """The format watch of stored lives.
 
-YouTube adds better formats to a live's VOD hours or days after the stream.
+YouTube serves a live's VOD first in H.264 with AAC or Opus, and adds VP9 or
+AV1 at full resolution hours or days after the stream, if ever. A running live
+serves only AAC audio (140), while its VOD serves Opus (251) from the start.
 For WATCH_DAYS after a stored live aired, the scheduler probes its
 formats every PROBE_EVERY and queues a replace job for a stream that a better
 one can take the place of (savetube.jobs.replace).
