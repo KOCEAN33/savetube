@@ -620,6 +620,35 @@ async def test_a_download_takes_format_from_its_sources_channel(settings):
     assert runner.params["format"] == "ba"
 
 
+@pytest.mark.anyio
+async def test_the_cookie_copy_lives_in_a_private_directory_outside_the_tree(settings):
+    _job_rows(
+        settings,
+        "UPDATE channel SET format = 'wa'",
+        "UPDATE download_settings SET cookie_profile = 'general'",
+    )
+    settings = _profiles(settings, "general")
+    finished = _finished()
+    seen = []
+
+    def read(cookiefile):
+        return cookiefile.read_text(), cookiefile.parent.stat().st_mode
+
+    async def step(params, report):
+        cookiefile = Path(params["cookiefile"])
+        seen.append((cookiefile, *await asyncio.to_thread(read, cookiefile)))
+        return await finished(params, report)
+
+    jobs, video = await _run_steps(settings, _Steps(step))
+
+    assert jobs[1].state is JobState.SUCCEEDED, jobs[1].log_tail
+    [(cookiefile, text, mode)] = seen
+    assert text == "# general\n"
+    assert not cookiefile.is_relative_to(settings.archive_root)
+    assert mode & 0o077 == 0
+    assert [p.name for p in (settings.archive_root / video.dir_path).iterdir()] == ["v1.webm"]
+
+
 class _CookieRunner(_Runner):
     """Records the cookie file's content, which the run deletes afterwards."""
 

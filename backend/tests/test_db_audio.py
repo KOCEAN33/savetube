@@ -198,6 +198,49 @@ def test_the_extract_audio_command_dry_run(settings, monkeypatch, tmp_path, caps
     assert _sql_rows(settings, "SELECT DISTINCT size_bytes FROM video") == [(20,)]
 
 
+def test_the_extract_audio_command_continues_past_a_failed_video_and_exits_1(
+    settings, monkeypatch, capsys
+):
+    from test_audio import make_media, needs_ffmpeg
+
+    from savetube import cli
+    from savetube.config import get_settings
+
+    if needs_ffmpeg.args[0]:
+        pytest.skip("ffmpeg or ffprobe not on PATH")
+    root = _stored_videos(settings, media=make_media)
+    # a0 sorts first and has lost its video file.
+    (root / "a0 [a0]").mkdir()
+    _sql(
+        settings,
+        "INSERT INTO video (id, channel_id, type, title, state, dir_path, size_bytes, info)"
+        " VALUES ('a0', 'UC1', 'videos', 't', 'complete', 'A [UC1]/videos/a0 [a0]', 20,"
+        """ '{"ext": "mkv"}')""",
+    )
+    monkeypatch.setenv("SAVETUBE_DATABASE_URL", settings.database_url.get_secret_value())
+    monkeypatch.setenv("SAVETUBE_ARCHIVE_ROOT", str(settings.archive_root))
+    monkeypatch.setattr("sys.argv", ["savetube", "extract-audio"])
+    # The command's logging setup would replace pytest's handlers.
+    monkeypatch.setattr("savetube.logs.configure", lambda level, secrets: None)
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(SystemExit) as e:
+            cli.main()
+    finally:
+        get_settings.cache_clear()
+    assert e.value.code == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "a0 failed: video file not found",
+        "a1 extracted A [UC1]/videos/a1 [a1]/a1.opus",
+        "b2 skipped: has b2.m4a",
+        "c3 failed: video file not found",
+        "extracted 1, skipped 1, failed 2",
+    ]
+    a1 = root / "a1 [a1]"
+    [(size,)] = _sql_rows(settings, "SELECT size_bytes FROM video WHERE id = 'a1'")
+    assert size == sum(p.stat().st_size for p in a1.iterdir())
+
+
 @pytest.mark.anyio
 async def test_the_audio_backfill_writes_missing_copies_once(settings):
     from test_audio import make_media, needs_ffmpeg

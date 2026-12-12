@@ -354,3 +354,84 @@ async def test_an_integrity_failure_downloads_again_from_zero_once(settings, cap
         assert not (settings.incoming_root / "v1").exists()
     # One job row, one attempt, either way.
     assert list(jobs) == [1] and jobs[1].attempts == 1
+
+
+async def _network_error(params, report):
+    from savetube.jobs import DownloadFailed
+
+    raise DownloadFailed("ERROR: [download] Got error: Read timed out.")
+
+
+@pytest.mark.anyio
+async def test_an_interrupted_run_is_its_own_row_with_its_start_and_end_time(settings):
+    from datetime import UTC, datetime
+
+    _job_rows(settings, "UPDATE channel SET format = 'wa'", "SELECT setval('job_id_seq', 200)")
+    before = datetime.now(UTC)
+    jobs, video = await _run_steps(settings, _Steps(_network_error))
+    after = datetime.now(UTC)
+    [history] = [j for j in jobs.values() if j.id != 1]
+    assert (history.state, history.video_id) == ("interrupted", "v1")
+    assert history.log_tail.startswith("network error")
+    assert before <= history.started_at <= history.finished_at <= after
+    # The job keeps its id and its place, waiting with no attempt used.
+    assert (jobs[1].state, jobs[1].queue_job_id, jobs[1].attempts) == (JobState.QUEUED, None, 0)
+    assert video.state is VideoState.PENDING
+
+
+@pytest.mark.anyio
+async def test_a_pin_without_its_directory_is_cleared_and_the_download_uses_the_channel_selector(
+    settings,
+):
+    _job_rows(
+        settings,
+        "UPDATE channel SET format = 'wa'",
+        "UPDATE video SET resume_format = '251' WHERE id = 'v1'",
+        "SELECT setval('job_id_seq', 200)",
+    )
+    assert not (settings.incoming_root / "v1").exists()
+    runner = _Steps(_network_error)
+    # A network interruption keeps the pin it finds, so a pin left after it was not cleared.
+    jobs, video = await _run_steps(settings, runner)
+    [params] = runner.calls
+    assert params["format"] == "wa"
+    assert jobs[1].state is JobState.QUEUED
+    assert video.resume_format is None
+
+
+@pytest.mark.anyio
+async def test_every_line_an_archive_run_logs_carries_its_job_and_video(settings):
+    from conftest import _logfmt_fields, _logfmt_lines
+
+    _job_rows(settings)
+    with _logfmt_lines() as lines:
+        await _run_steps(settings, _Steps(_finished()))
+    events = [_logfmt_fields(line) for line in lines]
+    assert [e["event"] for e in events if e["event"] in ("job.start", "job.done")] == [
+        "job.start",
+        "job.done",
+    ]
+    for e in events:
+        assert (e.get("job"), e.get("video")) == ("1", "v1"), e
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("step", "end"), [(_finished, "job.done"), (_failing, "job.failed")])
+async def test_the_lines_that_start_and_end_an_archive_carry_its_channel_and_title(
+    settings, step, end
+):
+    from conftest import _logfmt_fields, _logfmt_lines
+
+    _job_rows(settings)
+    make = step() if step is _finished else step("stopped by the test")
+    with _logfmt_lines() as lines:
+        await _run_steps(settings, _Steps(make))
+    events = {e["event"]: e for e in map(_logfmt_fields, lines)}
+    for name in ("job.start", end):
+        line = events[name]
+        assert (line.get("job"), line.get("video"), line.get("channel"), line.get("title")) == (
+            "1",
+            "v1",
+            "A",
+            "t",
+        ), name

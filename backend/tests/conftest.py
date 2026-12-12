@@ -697,3 +697,41 @@ async def _record_live(settings, runner, *, tools=None, report=None):
     await settle_recorders(sessionmaker, settings, now, {rec.job_id: status})
     await engine.dispose()
     return rec, status
+
+
+def _logfmt_lines():
+    """A context manager collecting each savetube line logged inside it, formatted as
+    the operator reads it, context fields included."""
+    import contextlib
+    import logging
+
+    from savetube.logs import LogfmtFormatter
+
+    @contextlib.contextmanager
+    def collect():
+        lines = []
+
+        class Collect(logging.Handler):
+            def emit(self, record):
+                lines.append(self.format(record))
+
+        handler = Collect()
+        handler.setFormatter(LogfmtFormatter())
+        logger = logging.getLogger("savetube")
+        level = logger.level
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        try:
+            yield lines
+        finally:
+            logger.removeHandler(handler)
+            logger.setLevel(level)
+
+    return collect()
+
+
+def _logfmt_fields(line):
+    """The key=value pairs of a logfmt line's first line, values unquoted."""
+    import shlex
+
+    return dict(pair.split("=", 1) for pair in shlex.split(line.split("\n", 1)[0]))

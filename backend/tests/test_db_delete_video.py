@@ -205,6 +205,39 @@ def test_delete_refuses_a_video_a_job_holds(settings, monkeypatch, busy):
     assert listed["total"] == 1
 
 
+@pytest.mark.anyio
+async def test_a_failed_removal_leaves_the_row_stored_and_a_retry_removes_what_is_left(settings):
+    import asyncio
+
+    from savetube import removal
+
+    video, original = _stored(settings)
+    stuck = video / "subs"
+    stuck.mkdir()
+    (stuck / "v1.en.vtt").write_bytes(b"s")
+    stuck.chmod(0o555)
+    engine = make_engine(settings.sqlalchemy_url)
+    sessionmaker = make_sessionmaker(engine)
+
+    async def delete():
+        locks = {"probes": asyncio.Lock(), "encodes": asyncio.Lock(), "moves": asyncio.Lock()}
+        return await removal.delete(sessionmaker, settings, "v1", **locks)
+
+    try:
+        with pytest.raises(OSError):
+            await delete()
+        assert _video_row(settings)[:2] == ("complete", DIR)
+        stuck.chmod(0o755)
+        await delete()
+    finally:
+        if stuck.exists():
+            stuck.chmod(0o755)
+        await engine.dispose()
+
+    assert not video.exists() and not original.exists()
+    assert _video_row(settings) == ("deleted", None, None, None, None)
+
+
 def test_delete_answers_404_for_an_unknown_video(settings, monkeypatch):
     r, *_ = _delete(settings, monkeypatch, video_id="nope")
 

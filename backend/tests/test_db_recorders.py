@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from conftest import ADMIN_URL, _record_live, _sql
+from conftest import ADMIN_URL, _block_state, _home, _record_live, _sql, _Steps
 
 from savetube.db import make_engine, make_sessionmaker
 from savetube.db.models import Job, JobState, MissReason, Video, VideoState
+from savetube.jobs import DownloadFailed
 from savetube.recorders import settle_recorders, start_recorders
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="SAVETUBE_TEST_DATABASE_URL unset")
@@ -298,3 +299,72 @@ async def test_a_recorder_refused_by_level_records_the_level_on_its_video(settin
     jobs, videos = await _settle(settings, {1: "failed"})
     assert jobs[1].state is JobState.FAILED and jobs[1].log_tail == error
     assert videos["v1"].members_level == "KMNCLUB Premium"
+
+
+async def _records_v1(params, report):
+    media = _home(params) / "v1.mkv"
+    media.write_bytes(b"recording")
+    return {**INFO, "requested_downloads": [{"filepath": str(media)}]}
+
+
+@pytest.mark.anyio
+async def test_a_live_recording_starts_while_downloads_are_paused(settings):
+    _record_rows(settings, (1, "queued", "NULL"))
+    _sql(settings, "UPDATE download_settings SET paused = true")
+    created, jobs, _ = await _start(settings)
+    assert [r.job_id for r in created] == [1]
+    assert jobs[1].state is JobState.RUNNING
+
+
+@pytest.mark.anyio
+async def test_a_live_recording_is_never_stopped_by_the_pause(settings):
+    _record_rows(settings, (1, "queued", "NULL"))
+
+    async def paused_meanwhile(params, report):
+        _sql(settings, "UPDATE download_settings SET paused = true")
+        return await _records_v1(params, report)
+
+    _, status = await _record_live(settings, _Steps(paused_meanwhile))
+    jobs, videos = await _rows(settings)
+    assert status == "succeeded"
+    assert jobs[1].state is JobState.SUCCEEDED
+    assert videos["v1"].state is VideoState.COMPLETE
+
+
+@pytest.mark.anyio
+async def test_a_live_recording_starts_while_youtube_blocks_downloads(settings):
+    _record_rows(settings, (1, "queued", "NULL"))
+    _sql(settings, "UPDATE download_settings SET blocked_until = now() + interval '1 hour'")
+    created, jobs, _ = await _start(settings)
+    assert [r.job_id for r in created] == [1]
+    assert jobs[1].state is JobState.RUNNING
+
+
+@pytest.mark.anyio
+async def test_a_blocked_recording_fails_like_any_other_failure(settings):
+    bot = "ERROR: [youtube] v1: Sign in to confirm you're not a bot"
+    _record_rows(settings, (1, "queued", "NULL"))
+
+    async def blocked(params, report):
+        raise DownloadFailed(bot)
+
+    _, status = await _record_live(settings, _Steps(blocked))
+    jobs, videos = await _rows(settings)
+    assert status == "failed"
+    assert jobs[1].state is JobState.FAILED and jobs[1].log_tail == bot
+    assert videos["v1"].state is VideoState.FAILED
+    assert _block_state(settings) == (0, None)
+
+
+@pytest.mark.anyio
+async def test_a_recording_does_not_use_staging(settings):
+    staged = settings.model_copy(update={"staging_root": settings.archive_root.parent / "staging"})
+    _record_rows(staged, (1, "queued", "NULL"))
+    runner = _Steps(_records_v1)
+    await _record_live(staged, runner)
+    jobs, videos = await _rows(staged)
+    assert _home(runner.calls[0]) == staged.incoming_root / "1"
+    assert videos["v1"].state is VideoState.COMPLETE
+    stored = staged.archive_root / videos["v1"].dir_path / "v1.mkv"
+    assert stored.read_bytes() == b"recording"
+    assert not staged.staging_root.exists() or not any(staged.staging_root.rglob("*"))

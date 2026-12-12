@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 
 import pytest
@@ -6,14 +7,18 @@ from conftest import (
     _api,
     _closed_window_sql,
     _dispatch,
+    _finished,
     _job_rows,
     _run,
+    _run_steps,
     _sql,
+    _Steps,
     _waiting_rows,
 )
 
 from savetube.db.models import (
     JobState,
+    VideoState,
 )
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="SAVETUBE_TEST_DATABASE_URL unset")
@@ -214,3 +219,38 @@ def test_api_lists_active_jobs_in_the_order_the_worker_takes_them(settings):
         page = client.get("/api/jobs", params=params | {"offset": 2})
         assert [j["id"] for j in page.json()] == [4, 3]
         assert page.headers["X-Total-Count"] == "6"
+
+
+@pytest.mark.anyio
+async def test_a_download_already_running_when_the_window_closes_runs_to_the_end(
+    settings, monkeypatch
+):
+    from savetube.jobs import guards
+
+    monkeypatch.setattr(guards, "PAUSE_POLL_SECONDS", 0.05)
+    _job_rows(settings, "UPDATE channel SET format = 'wa'", "SELECT setval('job_id_seq', 200)")
+
+    async def window_closes_mid_run(params, report):
+        _sql(settings, _closed_window_sql())
+        await asyncio.sleep(0.3)
+        return await _finished()(params, report)
+
+    jobs, video = await asyncio.wait_for(_run_steps(settings, _Steps(window_closes_mid_run)), 10)
+    assert jobs[1].state is JobState.SUCCEEDED
+    assert video.state is VideoState.COMPLETE
+
+
+@pytest.mark.anyio
+async def test_a_dispatched_job_no_worker_started_goes_back_to_waiting_without_an_interrupted_row(
+    settings,
+):
+    _waiting_rows(settings, "UPDATE download_settings SET max_concurrent = 2")
+    enqueued, _ = await _dispatch(settings)
+    assert enqueued == [12]
+    # The queue job ended before a worker marked the `job` row running.
+    _sql(settings, "UPDATE procrastinate_jobs SET status = 'failed'")
+    enqueued, jobs = await _dispatch(settings)
+    assert enqueued == [12]
+    assert sorted(jobs) == [10, 11, 12, 13, 14, 15]
+    assert (jobs[12].state, jobs[12].attempts) == (JobState.QUEUED, 0)
+    assert [j.id for j in jobs.values() if j.state is JobState.INTERRUPTED] == []

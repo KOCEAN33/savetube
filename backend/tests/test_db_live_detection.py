@@ -1,5 +1,7 @@
 import json
+import logging
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -10,6 +12,7 @@ from conftest import (
     NASA,
     UPCOMING,
     _cancel,
+    _events,
     _feed,
     _no_probe,
     _no_streams,
@@ -522,3 +525,158 @@ async def test_upcoming_stream_pushed_out_of_the_feed_is_found_on_the_live_tab(s
         ("pAKqJxuxDgk", datetime(2026, 10, 23, 18, 0, tzinfo=UTC))
     ]
     await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_live_detection_ignores_archiving(settings):
+    from savetube.live import check_channel, watched_channels
+
+    _watch(settings)
+    _sql(settings, "UPDATE source SET archiving = false")
+    engine = make_engine(settings.sqlalchemy_url)
+    sessionmaker = make_sessionmaker(engine)
+    async with sessionmaker() as session:
+        assert await watched_channels(session) == [NASA]
+    await check_channel(
+        sessionmaker,
+        NASA,
+        fetch_feed=lambda c: _feed(UPCOMING["id"]),
+        probe={UPCOMING["id"]: UPCOMING}.__getitem__,
+        probe_live=_not_live,
+        list_streams=_no_streams,
+    )
+    assert [j.video_id for j in await _record_jobs(sessionmaker)] == [UPCOMING["id"]]
+    await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_a_channel_not_live_now_is_a_normal_answer_and_no_check_failure(settings, caplog):
+    from savetube.live import check_logged
+
+    caplog.set_level(logging.DEBUG, logger="savetube")
+    _watch(settings)
+    engine = make_engine(settings.sqlalchemy_url)
+    sessionmaker = make_sessionmaker(engine)
+    created = await check_logged(
+        sessionmaker,
+        NASA,
+        fetch_feed=lambda c: _feed(UPCOMING["id"]),
+        probe={UPCOMING["id"]: UPCOMING}.__getitem__,
+        probe_live=_not_live,
+        list_streams=_no_streams,
+    )
+    jobs = await _record_jobs(sessionmaker)
+    await engine.dispose()
+    assert _events(caplog, "live.check_failed") == []
+    assert [(j.id, j.video_id) for j in jobs] == [(created[0], UPCOMING["id"])]
+
+
+def _scheduler_reads(monkeypatch, scheduler, sessionmaker, *, feed, tab, live, video):
+    """The scheduler's detection with its YouTube reads replaced, on the test database."""
+    monkeypatch.setattr(scheduler, "default_sessionmaker", lambda: sessionmaker)
+    monkeypatch.setattr(scheduler, "fetch_feed", feed)
+    monkeypatch.setattr(scheduler, "list_streams", tab)
+    monkeypatch.setattr(scheduler, "probe_live", live)
+    monkeypatch.setattr(scheduler, "probe_video", video)
+
+
+@pytest.mark.anyio
+async def test_every_watched_channel_is_checked_on_its_feed_its_live_tab_and_its_live_page(
+    settings, monkeypatch
+):
+    from savetube import scheduler
+
+    _watch(settings)
+    _watch(settings, "UC2")
+    reads = []
+
+    def feed(channel_id):
+        reads.append(("feed", channel_id))
+        return _feed()
+
+    def tab(channel_id, cookiefile=None):
+        reads.append(("live tab", channel_id))
+        return {"entries": []}
+
+    def live(channel_id, cookiefile=None):
+        reads.append(("/live", channel_id))
+        _not_live(channel_id)
+
+    engine = make_engine(settings.sqlalchemy_url)
+    _scheduler_reads(
+        monkeypatch,
+        scheduler,
+        make_sessionmaker(engine),
+        feed=feed,
+        tab=tab,
+        live=live,
+        video=lambda v, cookiefile=None: pytest.fail("nothing listed to probe"),
+    )
+    await scheduler.detect_lives(settings)
+    await engine.dispose()
+    assert sorted(reads) == sorted(
+        (place, channel_id)
+        for channel_id in (NASA, "UC2")
+        for place in ("feed", "live tab", "/live")
+    )
+
+
+@pytest.mark.anyio
+async def test_the_live_page_is_probed_with_the_general_profile_only(
+    settings, monkeypatch, tmp_path
+):
+    from yt_dlp.utils import DownloadError
+
+    from savetube import scheduler
+
+    jars_dir = tmp_path / "cookies"
+    jars_dir.mkdir()
+    (jars_dir / "general.txt").write_text("# Netscape HTTP Cookie File\n# general\n")
+    (jars_dir / "member.txt").write_text("# Netscape HTTP Cookie File\n# member\n")
+    settings = settings.model_copy(update={"cookies_dir": jars_dir})
+    _watch(settings)
+    _sql(
+        settings,
+        "UPDATE download_settings SET cookie_profile = 'general'",
+        "INSERT INTO membership (channel_id, profile, is_member, checked_at, video_id) VALUES"
+        f" ('{NASA}', 'member', true, now(), 'm0')",
+    )
+    jars = []
+
+    def refused(url_id, cookiefile=None):
+        jars.append(Path(cookiefile).read_text().splitlines()[-1] if cookiefile else None)
+        raise DownloadError(MEMBERS_ONLY_ERROR)
+
+    engine = make_engine(settings.sqlalchemy_url)
+    _scheduler_reads(
+        monkeypatch,
+        scheduler,
+        make_sessionmaker(engine),
+        feed=lambda c: _feed(),
+        tab=lambda c, cookiefile=None: {"entries": []},
+        live=refused,
+        video=refused,
+    )
+    await scheduler.detect_lives(settings)
+    await engine.dispose()
+    # A members-only answer from `/live` is not read again with the member profile.
+    assert jars == ["# general"]
+
+
+@pytest.mark.anyio
+async def test_a_found_live_is_logged_with_its_job_video_channel_and_title(settings):
+    from conftest import _logfmt_fields, _logfmt_lines
+
+    _watch(settings)
+    with _logfmt_lines() as lines:
+        await _check_once(settings, [UPCOMING["id"]], {UPCOMING["id"]: UPCOMING}.__getitem__)
+    engine = make_engine(settings.sqlalchemy_url)
+    [job] = await _record_jobs(make_sessionmaker(engine))
+    await engine.dispose()
+    [found] = [e for e in map(_logfmt_fields, lines) if e["event"] == "live.found"]
+    assert (found.get("job"), found.get("video"), found.get("channel"), found.get("title")) == (
+        str(job.id),
+        "pAKqJxuxDgk",
+        "NASA",
+        "Artemis Acceleration (Oct. 23, 2026)",
+    )

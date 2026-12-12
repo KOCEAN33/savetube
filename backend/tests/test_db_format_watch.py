@@ -1270,7 +1270,7 @@ def _opus_download(source):
     return step
 
 
-async def _replace(settings, job_id, runner):
+async def _replace(settings, job_id, runner, tools=None):
     from savetube.integrity import Tools
     from savetube.jobs import recorded, run
 
@@ -1279,7 +1279,9 @@ async def _replace(settings, job_id, runner):
     # The worker's task runs every queued job through jobs.run, which raises
     # a failure it already wrote to the row.
     try:
-        await run(job_id, settings, runner=runner, sessionmaker=sessionmaker, tools=Tools())
+        await run(
+            job_id, settings, runner=runner, sessionmaker=sessionmaker, tools=tools or Tools()
+        )
     except Exception as e:
         if not recorded(e):
             raise
@@ -1335,6 +1337,79 @@ async def test_a_replace_swaps_the_audio_and_keeps_the_recording_aside(settings,
     assert job.state is JobState.SUCCEEDED, job.log_tail
     assert aside.read_bytes() == recording.read_bytes()
     assert sorted(p.name for p in aside.parent.iterdir()) == ["v1.mkv"]
+
+
+@needs_ffmpeg
+@pytest.mark.anyio
+async def test_a_replace_sets_the_duration_to_the_stored_files(settings, tmp_path):
+    from test_audio import make_media
+
+    recording = make_media(tmp_path / "recording.mkv", audio="aac")
+    opus = make_media(tmp_path / "opus.webm", audio="libopus", video=False)
+    _stored_live(settings, media=recording.read_bytes())
+    _sql(
+        settings,
+        "UPDATE video SET duration = 999",
+        "INSERT INTO job (id, kind, state, video_id, format_id, attempts)"
+        " VALUES (1, 'replace', 'queued', 'v1', '251', 0)",
+        "UPDATE format_watch SET vod_duration = 1",
+    )
+
+    job, video, _ = await _replace(settings, 1, _Steps(_opus_download(opus)))
+
+    assert job.state is JobState.SUCCEEDED, job.log_tail
+    # make_media writes one second.
+    assert video.duration == 1
+
+
+@needs_ffmpeg
+@pytest.mark.anyio
+async def test_a_replace_with_staging_downloads_on_staging_and_remuxes_in_the_archives_incoming(
+    settings, tmp_path
+):
+    from test_audio import make_media
+
+    from savetube.integrity import Tools
+
+    class Probed(Tools):
+        """Tools that note every file ffprobe reads."""
+
+        def __init__(self):
+            self.paths = []
+
+        def probe(self, path):
+            self.paths.append(Path(path))
+            return super().probe(path)
+
+    recording = make_media(tmp_path / "recording.mkv", audio="aac")
+    opus = make_media(tmp_path / "opus.webm", audio="libopus", video=False)
+    directory = _stored_live(settings, media=recording.read_bytes())
+    _sql(
+        settings,
+        "INSERT INTO job (id, kind, state, video_id, format_id, attempts)"
+        " VALUES (1, 'replace', 'queued', 'v1', '251', 0)",
+        "UPDATE format_watch SET vod_duration = 1",
+    )
+    staged = settings.model_copy(update={"staging_root": settings.archive_root.parent / "staging"})
+    download = _opus_download(opus)
+    states = []
+
+    async def step(params, report):
+        states.extend(state for (state,) in _sql_rows(settings, "SELECT state FROM video"))
+        return await download(params, report)
+
+    runner = _Steps(step)
+    tools = Probed()
+    job, video, _ = await _replace(staged, 1, runner, tools=tools)
+
+    assert job.state is JobState.SUCCEEDED, job.log_tail
+    assert Path(runner.calls[0]["paths"]["home"]) == staged.staging_root / "incoming" / "1"
+    remuxed = [p for p in tools.paths if p.suffix == ".mkv" and p.parent != directory]
+    assert remuxed and all(p.is_relative_to(settings.incoming_root / "1") for p in remuxed)
+    # Swapped into the tree at once, with no batch move in between.
+    assert _ffprobe_streams(directory / "v1.mkv") == [("video", "mpeg4"), ("audio", "opus")]
+    assert not any((staged.staging_root / "ready").glob("*"))
+    assert states == ["complete"] and video.state is VideoState.COMPLETE
 
 
 @pytest.mark.anyio
@@ -1604,3 +1679,31 @@ def test_api_formats_marks_a_dismissed_failed_replace(settings):
     assert r.status_code == 204
     assert (before["id"], before["dismissed"]) == (40, False)
     assert (after["id"], after["dismissed"]) == (40, True)
+
+
+@needs_ffmpeg
+@pytest.mark.anyio
+async def test_a_succeeded_replace_after_the_youtube_pause_resets_the_block(
+    settings, tmp_path, caplog
+):
+    from conftest import _block_state
+    from test_audio import make_media
+
+    recording = make_media(tmp_path / "recording.mkv", audio="aac")
+    opus = make_media(tmp_path / "opus.webm", audio="libopus", video=False)
+    _stored_live(settings, media=recording.read_bytes())
+    _sql(
+        settings,
+        "INSERT INTO job (id, kind, state, video_id, format_id, attempts)"
+        " VALUES (1, 'replace', 'queued', 'v1', '251', 0)",
+        "UPDATE format_watch SET vod_duration = 1",
+        "UPDATE download_settings SET block_count = 2, blocked_until = now() - interval '1 minute'",
+    )
+
+    with caplog.at_level(logging.INFO, logger="savetube"):
+        job, _, _ = await _replace(settings, 1, _Steps(_opus_download(opus)))
+
+    assert job.state is JobState.SUCCEEDED, job.log_tail
+    assert _block_state(settings) == (0, None)
+    [line] = _events(caplog, "dispatch.unblocked")
+    assert line.levelno == logging.INFO and _fields(line)["count"] == 2

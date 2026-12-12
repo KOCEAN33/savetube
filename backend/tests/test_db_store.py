@@ -261,6 +261,17 @@ async def _store(settings, sessionmaker, job_id, incoming, ready_root):
         await session.commit()
 
 
+@pytest.mark.anyio
+async def test_store_takes_the_duration_from_the_info_dict(settings):
+    engine, sessionmaker, job_id, incoming = await _store_setup(settings, VideoState.PENDING)
+
+    await _store(settings, sessionmaker, job_id, incoming, None)
+
+    async with sessionmaker() as session:
+        assert (await session.get(Video, INFO["id"])).duration == INFO["duration"]
+    await engine.dispose()
+
+
 def _stale_ready(settings):
     ready_root = settings.archive_root.parent / "staging" / "ready"
     stale = ready_root / INFO["id"]

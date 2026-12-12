@@ -315,6 +315,11 @@ def _encode_row(state):
         pytest.param(None, ["INSERT INTO format_watch (video_id, started_at, formats)"
                             f" VALUES ('v1', NULL, {_jsonb([AV1_SAME, H264, AAC])})"],
                      True, False, True, id="av1-in-probe"),
+        # A watch with no stored list falls back to the info dict's list.
+        pytest.param(_info("v1", formats=(AV1_SAME, H264, AAC)),
+                     ["INSERT INTO format_watch (video_id, started_at, ended_at)"
+                      " VALUES ('v1', now() - interval '8 days', now())"], True, False, True,
+                     id="watch-without-list-av1-in-info"),
         # The probed list replaces the info dict's.
         pytest.param(_info("v1", formats=(AV1_SAME, H264, AAC)),
                      ["INSERT INTO format_watch (video_id, started_at, formats)"
@@ -561,6 +566,22 @@ async def test_a_valid_result_replaces_the_stored_file(settings, tmp_path):
     assert video.size_bytes == sum(p.stat().st_size for p in directory.iterdir())
     written = json.loads((directory / "v1.info.json").read_text())
     assert written["requested_formats"][0]["vcodec"] == "av01"
+
+
+@needs_ffmpeg
+@pytest.mark.anyio
+async def test_a_re_encode_sets_the_duration_to_the_stored_files(settings, tmp_path):
+    t = datetime.now(UTC)
+    _, _, job, result = await _with_result(settings, tmp_path, t)
+    _sql(settings, "UPDATE video SET duration = 999 WHERE id = 'v1'")
+    _done(settings, job, result, t)
+
+    await _step(settings, now=t + timedelta(minutes=1))
+
+    row = _state(settings, job["job_id"])
+    assert row.state == "succeeded", row.reason
+    # _source_media writes two seconds.
+    assert _sql_rows(settings, "SELECT duration FROM video WHERE id = 'v1'") == [(2,)]
 
 
 @needs_ffmpeg

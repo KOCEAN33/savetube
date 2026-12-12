@@ -1,5 +1,6 @@
 import asyncio
 import multiprocessing
+import time
 
 import pytest
 
@@ -246,3 +247,46 @@ async def test_a_recording_reports_the_bytes_and_sizes_of_every_stream(monkeypat
     assert events == [{"event": "stream", "format_id": "299", "size": 5, "expected": None}]
     assert written[-1]["done"] == 310
     assert written[-1]["total"] is None
+
+
+@pytest.mark.anyio
+async def test_a_recording_sums_the_speed_of_its_streams_and_has_no_pct(monkeypatch):
+    def download(url, params, on_format):
+        on_format({"format_id": "299+140"})
+        [hook] = params["progress_hooks"]
+        hook({**_hook_dict("299", 100), "speed": 1000.0})
+        hook({**_hook_dict("140", 10), "speed": 100.0})
+        return {"id": "v1"}
+
+    monkeypatch.setattr(runners, "download", download)
+    monkeypatch.setattr(runners, "PROGRESS_SEND_SECONDS", 0)
+    written = []
+
+    async def report(message):
+        written.append(message)
+
+    await asyncio.wait_for(runners.in_process("u", {}, report), 5)
+    assert written[-1]["speed"] == 1100.0
+    assert written[-1]["pct"] is None
+
+
+@pytest.mark.anyio
+async def test_a_recording_writes_its_progress_at_most_every_5_seconds(monkeypatch):
+    def download(url, params, on_format):
+        on_format({"format_id": "299"})
+        [hook] = params["progress_hooks"]
+        for done in range(1, 21):
+            hook(_hook_dict("299", done))
+            time.sleep(0.01)
+        return {"id": "v1"}
+
+    monkeypatch.setattr(runners, "download", download)
+    monkeypatch.setattr(runners, "PROGRESS_SEND_SECONDS", 0)
+    written = []
+
+    async def report(message):
+        written.append(message)
+
+    await asyncio.wait_for(runners.in_process("u", {}, report), 5)
+    # A fraction of a second of progress: the first update at once, the last at the end.
+    assert [m["done"] for m in written] == [1, 20]

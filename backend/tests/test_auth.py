@@ -382,3 +382,78 @@ def test_answered_requests_log_nothing(issuer, caplog):
             assert client.get("/api/me").status_code == 401
             assert client.get("/auth/nowhere").status_code == 404
     assert [r for r in caplog.records if r.name.startswith("savetube")] == []
+
+
+def test_a_session_ends_seven_days_after_its_login_however_often_it_is_used(issuer, monkeypatch):
+    with _client() as client:
+        r, _ = _login(client, issuer, ["savetube-admin"])
+        assert r.status_code == 303
+        login_cookie = client.cookies[SESSION_COOKIE]
+        login = time.time()
+        monkeypatch.setattr(time, "time", lambda: login + 6 * 24 * 3600)
+        assert client.get("/api/me").status_code == 200
+        monkeypatch.setattr(time, "time", lambda: login + 7 * 24 * 3600 + 60)
+        # As a browser that keeps whatever cookie the server last set.
+        assert client.get("/api/me").status_code == 401
+    with _client() as later:
+        # The cookie the login set, presented after its age ran out.
+        later.cookies.set(SESSION_COOKIE, login_cookie)
+        assert later.get("/api/me").status_code == 401
+
+
+FORWARDED = {
+    "host": "web.internal:8000",
+    "x-forwarded-host": "evil.test",
+    "x-forwarded-proto": "http",
+    "forwarded": "host=evil.test;proto=http",
+}
+
+
+def _cookie_flags(response) -> set[str]:
+    return {p.strip().lower() for p in response.headers["set-cookie"].split(";")[1:]}
+
+
+def test_redirect_uris_and_the_secure_flag_come_from_the_public_url_not_forwarded_headers(issuer):
+    settings = Settings(
+        public_url="https://savetube.example",
+        session_secret="test-secret",
+        oidc_issuer=ISSUER,
+        oidc_client_id=CLIENT_ID,
+        oidc_required_group="savetube-admin",
+    )
+    with TestClient(create_app(settings)) as client:
+        r = client.get("/auth/login", headers=FORWARDED, follow_redirects=False)
+        q = parse_qs(urlsplit(r.headers["location"]).query)
+        assert q["redirect_uri"] == ["https://savetube.example/auth/callback"]
+        assert "secure" in _cookie_flags(r)
+        r = client.post("/auth/logout", headers=FORWARDED, follow_redirects=False)
+        q = parse_qs(urlsplit(r.headers["location"]).query)
+        assert q["post_logout_redirect_uri"] == ["https://savetube.example/"]
+    with _client() as client:
+        r = client.get(
+            "/auth/login", headers={"x-forwarded-proto": "https"}, follow_redirects=False
+        )
+        assert "secure" not in _cookie_flags(r)
+
+
+def test_the_web_role_runs_uvicorn_with_proxy_headers_off(monkeypatch):
+    import sys
+
+    import uvicorn
+
+    from savetube import cli
+    from savetube.config import get_settings
+
+    runs = []
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: runs.append(kwargs))
+    monkeypatch.setattr(cli, "start_http_server", lambda port: None)
+    monkeypatch.setattr(cli.logs, "configure", lambda *args: None)
+    monkeypatch.setenv("SAVETUBE_OIDC_REQUIRED_GROUP", "savetube-admin")
+    monkeypatch.setattr(sys, "argv", ["savetube", "web"])
+    get_settings.cache_clear()
+    try:
+        cli.main()
+    finally:
+        get_settings.cache_clear()
+    [kwargs] = runs
+    assert kwargs["proxy_headers"] is False

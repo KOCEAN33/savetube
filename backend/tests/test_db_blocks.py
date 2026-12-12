@@ -814,3 +814,27 @@ async def test_a_failed_js_challenge_interrupts_the_archive_job_and_pauses_downl
     from savetube.joblog import CHALLENGE_LOG
 
     assert history.log_tail.startswith(CHALLENGE_LOG)
+
+
+@pytest.mark.anyio
+async def test_a_success_while_the_youtube_pause_holds_resets_nothing(settings, caplog):
+    import logging
+
+    _job_rows(settings, "UPDATE channel SET format = 'wa'")
+    finish = _finished()
+
+    async def blocked_meanwhile(params, report):
+        # Another job hit a YouTube block while this one downloaded.
+        _sql(
+            settings,
+            "UPDATE download_settings SET block_count = 2,"
+            " blocked_until = now() + interval '10 minutes'",
+        )
+        return await finish(params, report)
+
+    with caplog.at_level(logging.INFO, logger="savetube"):
+        jobs, _ = await _run_steps(settings, _Steps(blocked_meanwhile))
+    assert jobs[1].state is JobState.SUCCEEDED
+    count, until = _block_state(settings)
+    assert count == 2 and until > datetime.now(UTC)
+    assert _events(caplog, "dispatch.unblocked") == []
