@@ -46,6 +46,8 @@ metadata:
     {{- with .Values.workloadLabels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  annotations:
+    {{- include "savetube.reloadAnnotation" (list (include "savetube.databaseSecret" (dict "root" . "process" "migrate")) (include "savetube.databaseSecret" (dict "root" . "process" "scheduler")) .Values.cookies.existingSecret .Values.discord.existingSecret) | nindent 4 }}
 spec:
   # One scheduler, and Recreate so a rollout never runs two: it is also the only
   # role that migrates, so two migrations never race.
@@ -77,7 +79,6 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-        {{- include "savetube.stagingOwner" . | nindent 8 }}
         {{- include "savetube.potProvider" . | nindent 8 }}
       containers:
         - name: scheduler

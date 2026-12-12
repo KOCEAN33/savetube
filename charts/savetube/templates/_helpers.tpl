@@ -161,26 +161,10 @@ Each include renders nothing without a claim. */}}
 {{- end }}
 {{- end -}}
 
-{{/* A new volume's root belongs to root. A pod-level fsGroup would also
-recursively chown the archive, a local PV, so one root container owns the
-staging root alone. */}}
-{{- define "savetube.stagingOwner" -}}
-{{- if .Values.staging.existingClaim -}}
-- name: staging-owner
-  image: {{ include "savetube.image" . }}
-  imagePullPolicy: {{ .Values.image.pullPolicy }}
-  command: ["chown", "{{ .Values.podSecurityContext.runAsUser }}:{{ .Values.podSecurityContext.runAsGroup }}", "/staging"]
-  securityContext:
-    runAsUser: 0
-    runAsNonRoot: false
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    capabilities:
-      drop: [ALL]
-      add: [CHOWN]
-  volumeMounts:
-    {{- include "savetube.stagingMount" . | nindent 4 }}
-{{- end }}
+{{/* secret.reloader.stakater.com/reload for a Deployment: Reloader restarts it when a
+Secret in the list given changes. Empty names drop out. */}}
+{{- define "savetube.reloadAnnotation" -}}
+secret.reloader.stakater.com/reload: {{ . | compact | uniq | join "," | quote }}
 {{- end -}}
 
 {{- define "savetube.podCommon" -}}

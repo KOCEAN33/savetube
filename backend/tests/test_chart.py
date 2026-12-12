@@ -411,13 +411,27 @@ def test_staging_mounts_in_the_worker_and_the_scheduler_only():
         [app] = [c for c in spec["containers"] if c["name"] == role]
         assert {"name": "staging", "mountPath": "/staging"} in app["volumeMounts"], role
         assert {"name": "SAVETUBE_STAGING_ROOT", "value": "/staging"} in app["env"], role
-        # A new volume's root belongs to root. Only this container runs as root.
-        [owner] = [c for c in spec["initContainers"] if c["name"] == "staging-owner"]
-        assert owner["command"] == ["chown", "1000:1000", "/staging"]
-        assert owner["securityContext"]["runAsUser"] == 0
-        assert owner["securityContext"]["capabilities"] == {"drop": ["ALL"], "add": ["CHOWN"]}
+        # A new volume's root belongs to root: the kubelet hands it to the pod's group.
+        assert spec["securityContext"]["fsGroup"] == 1000, role
+        assert spec["securityContext"]["fsGroupChangePolicy"] == "OnRootMismatch", role
     for role in ("web", "recorder"):
         assert "staging" not in {v["name"] for v in pod_spec(w[role])["volumes"]}, role
+
+
+# PodSecurity restricted, which savetube-prod enforces: no container runs as root or adds a
+# capability, so every pod admits.
+def test_no_container_runs_as_root_or_adds_a_capability():
+    docs = render({**VALUES, "staging": {"existingClaim": "savetube-staging"}})
+    for role, obj in workloads(docs).items():
+        spec = pod_spec(obj)
+        pod = spec["securityContext"]
+        assert pod["runAsNonRoot"] is True and pod["runAsUser"] != 0, role
+        for c in spec["containers"] + spec.get("initContainers", []):
+            sc = c.get("securityContext", {})
+            assert sc.get("runAsNonRoot", True) is True, f"{role}/{c['name']}"
+            assert sc.get("runAsUser", pod["runAsUser"]) != 0, f"{role}/{c['name']}"
+            assert sc["allowPrivilegeEscalation"] is False, f"{role}/{c['name']}"
+            assert sc["capabilities"] == {"drop": ["ALL"]}, f"{role}/{c['name']}"
 
 
 def test_no_staging_claim_renders_no_staging():
@@ -563,3 +577,57 @@ def test_recorder_job_meets_the_job_guard_fixed_rules(cookies):
         assert not sc.get("capabilities", {}).get("add"), c["name"]
         assert sc.get("runAsNonRoot", pod.get("runAsNonRoot")) is True, c["name"]
         assert sc.get("runAsUser", pod.get("runAsUser")) != 0, c["name"]
+
+
+def reloaded_secrets(obj: dict) -> set[str]:
+    return set(obj["metadata"]["annotations"]["secret.reloader.stakater.com/reload"].split(","))
+
+
+# Reloader restarts a Deployment when a Secret its env or volumes read changes.
+def test_each_deployment_restarts_on_the_secrets_it_reads():
+    values = {
+        **VALUES,
+        "imagePullSecrets": [{"name": "ghcr-pull"}],
+        "discord": {"existingSecret": "savetube-discord"},
+        "oidc": {**VALUES["oidc"], "clientSecret": {"existingSecret": "savetube-oidc"}},
+    }
+    w = workloads(render(values))
+    assert reloaded_secrets(w["web"]) == {"savetube-db", "savetube-oidc", "savetube-session"}
+    assert reloaded_secrets(w["worker"]) == {"savetube-db", "savetube-cookies"}
+    assert reloaded_secrets(w["scheduler"]) == {
+        "savetube-db",
+        "savetube-cookies",
+        "savetube-discord",
+    }
+
+
+def test_reload_lists_each_process_database_secret():
+    database = {p: {"existingSecret": f"savetube-db-{p}"} for p in ("migrate", "web", "worker")}
+    w = workloads(render({**VALUES, "database": database, "cookies": {"existingSecret": ""}}))
+    assert reloaded_secrets(w["web"]) == {"savetube-db-web", "savetube-session"}
+    assert reloaded_secrets(w["worker"]) == {"savetube-db-worker"}
+    # The scheduler pod also runs the migrate init container; scheduler falls back.
+    assert reloaded_secrets(w["scheduler"]) == {"savetube-db-migrate", "savetube-db"}
+
+
+# The recorder logs its cgroup's peak memory as it exits, and keeps savetube's exit status
+# so the Job's retries still follow a failed recording.
+def test_recorder_logs_its_peak_memory_and_keeps_the_exit_status(tmp_path):
+    cj = CronJob.from_dict(one(render(), "CronJob", "savetube-recorder"))
+    spec = recorder_job(cj, 42, "dQw4w9WgXcQ", ["--job-id=42"]).to_dict()["spec"]["template"][
+        "spec"
+    ]
+    (recorder,) = [c for c in spec["containers"] if c["name"] == RECORDER_CONTAINER]
+    fake = tmp_path / "savetube"
+    fake.write_text('#!/bin/sh\necho "savetube $*"\nexit 3\n')
+    fake.chmod(0o755)
+    out = subprocess.run(
+        [*recorder["command"], *recorder["args"]],
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 3
+    lines = out.stdout.splitlines()
+    assert lines[0] == "savetube record --job-id=42"
+    assert lines[-1].startswith("memory.peak=")

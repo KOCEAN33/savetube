@@ -47,6 +47,8 @@ metadata:
     {{- with .Values.workloadLabels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  annotations:
+    {{- include "savetube.reloadAnnotation" (list (include "savetube.databaseSecret" (dict "root" . "process" "web")) .Values.oidc.clientSecret.existingSecret .Values.session.existingSecret) | nindent 4 }}
 spec:
   replicas: {{ .Values.web.replicas }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}

@@ -97,6 +97,11 @@ podSecurityContext:
   runAsUser: 1000
   runAsGroup: 1000
   runAsNonRoot: true
+  # A new volume's root belongs to root, so the kubelet hands every writable volume
+  # to this group. OnRootMismatch skips a volume whose root already has the group
+  # and mode g+rwxs; keep the archive root so, or the kubelet walks the whole tree.
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
   seccompProfile:
     type: RuntimeDefault
 

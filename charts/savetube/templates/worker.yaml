@@ -8,6 +8,8 @@ metadata:
     {{- with .Values.workloadLabels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  annotations:
+    {{- include "savetube.reloadAnnotation" (list (include "savetube.databaseSecret" (dict "root" . "process" "worker")) .Values.cookies.existingSecret) | nindent 4 }}
 spec:
   replicas: {{ .Values.worker.replicas }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
@@ -25,7 +27,6 @@ spec:
       terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
       {{- include "savetube.podCommon" . | nindent 6 }}
       initContainers:
-        {{- include "savetube.stagingOwner" . | nindent 8 }}
         {{- include "savetube.potProvider" . | nindent 8 }}
       containers:
         - name: worker
