@@ -2,4 +2,5 @@
 
 - Production checks: format fallback, recorder give-up path, and the 403 client fallback queue, waiting on production events. Detail: `docs/next/production-checks.md`.
 - Security rollout: code is on main, nothing is in production yet. Start after the weekly usage window resets. Detail: `docs/next/security-rollout.md`.
-- Encode frame rate: not started. Start with plan step 1, NVDEC decode in media-encoder. Detail: `docs/next/encode-frame-rate.md`.
+- Encode frame rate: plan steps 1-5 built, step 6 re-downloads running. Start: check that the 44 retried replaces, jobs 5028-5071, succeeded. Detail: `docs/next/encode-frame-rate.md`.
+- Docs reduction: not started. Start: classify every `docs/plan/` bullet against the llm-wiki repository docs practice, in a worktree. Detail: `docs/next/docs-reduction.md`.
