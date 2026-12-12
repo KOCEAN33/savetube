@@ -1,20 +1,13 @@
 # Security rollout
 
-main holds the fail-closed OIDC group check with a per-request recheck, the chart's required `oidc.requiredGroup` and per-process DB Secrets, the `job-guard` ConfigMap, and the stored-path containment (`backend/savetube/containment.py`). The platform side is the `job-guard` ValidatingAdmissionPolicy on the unpushed homelab-platform branch `savetube-job-policy` (worktree `~/codes/homelab-platform/savetube-job-policy`).
+Production runs the fail-closed OIDC group check, the `job-guard` ConfigMap with the homelab-platform `job-guard` ValidatingAdmissionPolicy bound to `savetube-prod`, the stored-path containment, and PodSecurity `enforce: baseline` with `warn` and `audit` at `restricted` on `savetube-prod`.
 
-Each step reaches production, so each needs the user's go. Run them in this order:
+## Next steps
 
-1. Read-only production checks, through the elevation in `docs/guides/testing.md` § Production reads. Every count must be 0, or the containment check refuses that video's delete, staging move, audio copy and swap:
-   ```sql
-   SELECT count(*) FROM video WHERE dir_path IS NOT NULL AND (
-     split_part(dir_path, '/', 1) NOT LIKE '% [' || channel_id || ']'
-     OR split_part(dir_path, '/', 2) NOT IN ('videos', 'shorts', 'lives', 'members')
-     OR split_part(dir_path, '/', 3) NOT LIKE '% [' || id || ']'
-     OR split_part(dir_path, '/', 4) <> '');
-   ```
-   Also check that no channel, type or `.originals` directory under `/archive` is a symlink: `kubectl exec deploy/savetube-worker -c worker -- find /archive -maxdepth 2 -type l`.
-2. Release savetube: `gh workflow run image.yml --ref main`. It ships the `job-guard` ConfigMap. Production values set `oidc.requiredGroup`, so web starts.
-3. Push homelab-platform `savetube-job-policy` to its main. It must land after step 2: with no `job-guard` ConfigMap, the policy refuses every Job in `savetube-prod`, CronJob Jobs included. Then run the dry-run smoke check its report names, and remove the worktree.
-4. homelab-workloads `savetube/appset.yaml`: under `template.spec.syncPolicy`, add `managedNamespaceMetadata.labels` `pod-security.kubernetes.io/enforce: baseline`, `warn: restricted`, `audit: restricted`.
+1. No real recorder Job has been created under `job-guard` yet (unverified). When the next live recording starts, check that its `savetube-recorder-<id>` Job exists and the scheduler log shows no `ValidatingAdmissionPolicy 'job-guard'` refusal. A refusal stops every recording: compare the Job with the live `job-guard` ConfigMap.
 
 Later, each its own task: Postgres roles per process (homelab-platform `managed.roles`, grants, ExternalSecrets, then `database.<process>` in production values); a savetube AppProject limiting destinations, sources and namespaced kinds; dropping the root `staging-owner` init container so PodSecurity can enforce restricted; the containment check on `web/api/videos.py` media serving.
+
+## Pointers
+
+- `kubectl --as` impersonation does not reach the API server through the `homelab-tailnet` context, so a `--dry-run=server --as=system:serviceaccount:...` check runs as the caller and proves nothing. Dry-run a Job as the scheduler from inside its pod: POST it to `https://kubernetes.default.svc/apis/batch/v1/namespaces/savetube-prod/jobs?dryRun=All` with the pod's ServiceAccount token.

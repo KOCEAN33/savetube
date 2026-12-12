@@ -55,8 +55,8 @@ docker run --rm --entrypoint sh -v <empty dir>:/out savetube:after -c "cd /out &
 The guard `postgres-admin-guard` refuses `kubectl exec` into the database pod. Ask the user to approve elevation, run `make -C ~/codes/kocean33/homelab/proxmox-talos-lab kube-elevate`, and read through the elevated kubeconfig until its `Valid until` time:
 
 ```sh
-P=$(kubectl --context homelab-tailnet -n postgres get cluster postgres -o jsonpath='{.status.currentPrimary}')
-KUBECONFIG=~/.kube/elevated/kubeconfig kubectl -n postgres exec -i "$P" -c postgres -- \
+P=$(kubectl --context homelab-tailnet -n postgres-workloads get cluster postgres-workloads -o jsonpath='{.status.currentPrimary}')
+KUBECONFIG=~/.kube/elevated/kubeconfig kubectl -n postgres-workloads exec -i "$P" -c postgres -- \
   env PGOPTIONS='-c default_transaction_read_only=on' psql -d savetube -X < queries.sql
 ```
 
