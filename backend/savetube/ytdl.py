@@ -149,11 +149,16 @@ PERMANENT_MARKERS = (
     ("account associated with this video has been terminated",),
     ("copyright claim",),
 )
-# yt-dlp's text when YouTube says only "Video unavailable", with no sentence
-# after it, such as "DownloadError: ERROR: [youtube] <id>: Video unavailable".
-# A throttled client gets this for public videos. A deleted video usually adds
-# why, such as "This video has been removed by the uploader".
-_BARE_UNAVAILABLE = re.compile(r"(?:\w+: )?(?:ERROR: )?\[youtube\] [\w-]+: Video unavailable\.?")
+# yt-dlp's text when YouTube says only "Video unavailable" or "This video is
+# not available", with no sentence after it, such as
+# "DownloadError: ERROR: [youtube] <id>: Video unavailable". A throttled client
+# gets this for public videos. A deleted video usually adds why, such as "This
+# video has been removed by the uploader", but a members-only video YouTube
+# took down while still listing it gets the bare "This video is not available".
+_BARE_UNAVAILABLE = re.compile(
+    r"(?:\w+: )?(?:ERROR: )?\[youtube\] [\w-]+: "
+    r"(?:Video unavailable|This video is not available)\.?"
+)
 # yt-dlp's wrapping around the message itself: the exception name, its
 # "ERROR:" prefix, a "[download] Got error:" retry line, and an
 # "[extractor] <id>:" tag, such as "[youtube:tab] @handle:".
@@ -177,7 +182,7 @@ def youtube_block(message: str) -> bool:
 
 
 def bare_unavailable(message: str) -> bool:
-    """Whether a failure is YouTube's "Video unavailable" with no reason. It is
+    """Whether a failure is YouTube's unavailable text with no reason. It is
     a block or a deleted video, so alone it marks neither."""
     return _BARE_UNAVAILABLE.fullmatch(message.strip()) is not None
 

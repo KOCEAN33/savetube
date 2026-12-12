@@ -374,6 +374,12 @@ def test_a_format_server_error_is_http_500_after_every_retry(message, server):
         ),
         ("DownloadError: ERROR: [youtube] a-b_1: Private video", False),
         ("DownloadError: ERROR: [youtube] a-b_1: This video is unavailable", False),
+        ("DownloadError: ERROR: [youtube] a-b_1: This video is not available.", True),
+        ("DownloadError: ERROR: [youtube] a-b_1: This video is not available", True),
+        (
+            "DownloadError: ERROR: [youtube] a-b_1: This live stream recording is not available.",
+            False,
+        ),
     ],
 )
 def test_a_bare_unavailable_has_no_sub_reason(message, bare):

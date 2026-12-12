@@ -22,6 +22,7 @@ from savetube.db.models import JobState, VideoState
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="SAVETUBE_TEST_DATABASE_URL unset")
 
 UNAVAILABLE = "DownloadError: ERROR: [youtube] v1: Video unavailable"
+NOT_AVAILABLE = "DownloadError: ERROR: [youtube] v1: This video is not available."
 REMOVED = "DownloadError: ERROR: [youtube] v1: This video has been removed by the uploader"
 PRIVATE = (
     "DownloadError: ERROR: [youtube] v1: Private video."
@@ -147,6 +148,20 @@ async def test_a_lone_bare_unavailable_whose_check_plays_marks_the_video_gone(
     assert len(_events(caplog, "job.failed")) == 1
     _assert_gone_logged(caplog)
     assert _block_state(settings) == (0, None)
+
+
+@pytest.mark.anyio
+async def test_a_lone_not_available_whose_check_plays_marks_the_video_gone(
+    settings, monkeypatch, caplog
+):
+    _job_rows(settings)
+    _others(settings, PROBEABLE)
+    probe = _Probe()
+    jobs, video = await _archive(settings, monkeypatch, caplog, NOT_AVAILABLE, probe)
+    assert probe.calls == ["seen"]
+    assert (jobs[1].state, jobs[1].log_tail) == (JobState.FAILED, NOT_AVAILABLE)
+    assert video.state is VideoState.GONE
+    _assert_gone_logged(caplog)
 
 
 @pytest.mark.anyio

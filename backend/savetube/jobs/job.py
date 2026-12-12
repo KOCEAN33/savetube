@@ -673,16 +673,16 @@ async def _record_stop(r: _Run, e: asyncio.CancelledError | Paused) -> None:
 async def _record_failure(r: _Run, e: Exception, settings: Settings) -> bool:
     """Write the failure to the job row and log it: a YouTube block, a JS
     challenge yt-dlp could not solve, an HTTP 403, a degraded format list, a
-    bare "Video unavailable" while another video does not play, or ends a
+    bare unavailable while another video does not play, or ends a
     streak when no check tells, or a network error interrupts an archive job,
     anything else fails it. A failure that
-    says the video is removed or private, or a bare "Video unavailable"
+    says the video is removed or private, or a bare unavailable
     while another video plays, also marks the video gone. Returns whether it
     wrote, False when the run lost its row."""
     message = str(e)
     archive_failure = isinstance(e, DownloadFailed)
     refused = forbidden(message) or degraded_formats(message)
-    # A bare "Video unavailable" is a deleted video or this client refused.
+    # A bare unavailable is a deleted video or this client refused.
     unavailable = archive_failure and bare_unavailable(message)
     plays = await _another_plays(r, settings) if unavailable else None
     # Deleted videos retried together also make a streak, so it counts only

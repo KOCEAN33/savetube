@@ -205,7 +205,7 @@ async def _unavailable_streak(
     sessionmaker: async_sessionmaker, video_id: str, count: int, within: timedelta
 ) -> bool:
     """Whether the last `count` failed or succeeded archive or replace jobs
-    of other videos, newest by `finished_at`, all failed on a bare "Video unavailable"
+    of other videos, newest by `finished_at`, all failed on a bare unavailable
     within `within` of now. A failure of a video found gone does not count,
     so retries of gone videos read as no block."""
     since = datetime.now(UTC) - within
