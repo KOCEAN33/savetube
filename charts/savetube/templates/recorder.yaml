@@ -37,6 +37,14 @@ spec:
             - name: recorder
               image: {{ include "savetube.image" . }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
+              # Logs the cgroup's peak memory at exit, which sizes the memory
+              # limit. Without exec the shell stays PID 1 and ignores SIGTERM,
+              # so a deleted recorder runs on to the grace period's SIGKILL.
+              command:
+                - sh
+                - -c
+                - trap 'echo "memory.peak=$(cat /sys/fs/cgroup/memory.peak)"' EXIT; savetube "$@"
+                - savetube
               # Replaced with `record --job-id <id>` on each Job.
               args: ["record"]
               env:

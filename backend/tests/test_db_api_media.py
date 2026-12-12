@@ -191,3 +191,96 @@ def test_subtitles_need_a_login(settings):
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/videos/m1/subtitles").status_code == 401
         assert client.get("/api/videos/m1/subtitles/ja").status_code == 401
+
+
+def _video_row(settings, dir_path, *, ext="mkv", type_="videos"):
+    """Channel UC1 and its complete video m1 at dir_path, with no files written."""
+    info = json.dumps({"ext": ext, "subtitles": {"ja": [{"ext": "vtt", "name": "Japanese"}]}})
+    _sql(
+        settings,
+        "INSERT INTO channel (id, name, dir_name) VALUES ('UC1', 'Ch', 'Ch [UC1]')",
+        "INSERT INTO video (id, channel_id, type, title, state, dir_path, info) VALUES"
+        f" ('m1', 'UC1', '{type_}', 'a', 'complete', '{dir_path}', '{info}')",
+    )
+
+
+def _m1_files(directory):
+    """Files named like video m1's, in directory."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "m1.mkv").write_bytes(MEDIA)
+    (directory / "m1.opus").write_bytes(MEDIA[:100])
+    (directory / "m1.ja.vtt").write_text(VTT_JA, encoding="utf-8")
+    return directory
+
+
+def _all_404(client):
+    return {
+        path: client.get(f"/api/videos/m1/{path}").status_code
+        for path in ("media", "audio", "subtitles", "subtitles/ja")
+    }
+
+
+ALL_404 = {"media": 404, "audio": 404, "subtitles": 404, "subtitles/ja": 404}
+
+
+@pytest.mark.parametrize(
+    "dir_path",
+    [
+        "Ch [UC1]/videos/b [m2]",
+        ".originals/m1",
+        "Other [UC2]/videos/a [m1]",
+        "Ch [UC1]/videos",
+        "Ch [UC1]/other/a [m1]",
+        "Ch [UC1]/videos/a [m1]/extra",
+        "x/Ch [UC1]/videos/a [m1]",
+    ],
+)
+def test_files_are_404_outside_the_video_layout_directory(settings, dir_path):
+    _video_row(settings, dir_path)
+    _m1_files(settings.archive_root / dir_path)
+    with _api(settings) as client:
+        assert _all_404(client) == ALL_404
+        assert client.head("/api/videos/m1/media").status_code == 404
+
+
+def test_files_are_404_through_a_symlinked_video_directory(settings):
+    _video_row(settings, "Ch [UC1]/videos/a [m1]")
+    target = _m1_files(settings.archive_root / "Ch [UC1]/videos/b [m2]")
+    (settings.archive_root / "Ch [UC1]/videos/a [m1]").symlink_to(target, target_is_directory=True)
+    with _api(settings) as client:
+        assert _all_404(client) == ALL_404
+
+
+def test_files_are_404_through_a_symlinked_channel_directory(settings):
+    _video_row(settings, "Ch [UC1]/videos/a [m1]")
+    _m1_files(settings.archive_root / "Real [UC1]/videos/a [m1]")
+    (settings.archive_root / "Ch [UC1]").symlink_to(
+        settings.archive_root / "Real [UC1]", target_is_directory=True
+    )
+    with _api(settings) as client:
+        assert _all_404(client) == ALL_404
+
+
+def test_media_is_404_for_an_ext_that_reaches_another_directory(settings):
+    _video_row(settings, "Ch [UC1]/videos/a [m1]", ext="mkv/../../b [m2]/m2.mkv")
+    good = _m1_files(settings.archive_root / "Ch [UC1]/videos/a [m1]")
+    # m1.mkv as a directory makes the path open on the OS too, not only resolve lexically.
+    (good / "m1.mkv").unlink()
+    (good / "m1.mkv").mkdir()
+    other = settings.archive_root / "Ch [UC1]/videos/b [m2]"
+    other.mkdir(parents=True)
+    (other / "m2.mkv").write_bytes(MEDIA)
+    with _api(settings) as client:
+        assert client.get("/api/videos/m1/media").status_code == 404
+        assert client.head("/api/videos/m1/media").status_code == 404
+
+
+@pytest.mark.parametrize("type_", ["shorts", "lives", "members"])
+def test_files_are_served_from_every_type_directory(settings, type_):
+    _video_row(settings, f"Ch [UC1]/{type_}/a [m1]", type_=type_)
+    _m1_files(settings.archive_root / f"Ch [UC1]/{type_}/a [m1]")
+    with _api(settings) as client:
+        media = client.get("/api/videos/m1/media")
+        assert media.status_code == 200 and media.content == MEDIA
+        assert client.get("/api/videos/m1/audio").status_code == 200
+        assert client.get("/api/videos/m1/subtitles/ja").content.decode("utf-8") == VTT_JA

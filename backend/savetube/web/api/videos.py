@@ -11,9 +11,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute, defer
+from sqlalchemy.orm import InstrumentedAttribute, defer, load_only
 
 from savetube import formats
+from savetube.containment import UnsafePath, checked_dir, contained
 from savetube.db.models import Channel, Source, Video, VideoSource, VideoState
 from savetube.layout import VideoType
 from savetube.logs import emit
@@ -224,21 +225,22 @@ def _delete_failed(video_id: str, status: int, reason: str) -> None:
 async def _video_dir(
     request: Request, session: AsyncSession, video_id: str, field: str
 ) -> tuple[Any, Path]:
-    """`info.<field>` and the resolved `<archive root>/<dir_path>` of a complete
-    video, built from its row only and never outside the archive root. The
-    player asks once per Range request, so the row's whole `info` stays unread."""
+    """`info.<field>` and the resolved directory of a complete video, the one its channel and id
+    give it in the archive layout (`checked_dir`). The player asks once per Range request, so
+    the row's whole `info` stays unread."""
     row = (
         await session.execute(
-            select(Video.state, Video.dir_path, Video.info[field]).where(Video.id == video_id)
+            select(Video, Video.info[field])
+            .options(load_only(Video.state, Video.dir_path, Video.channel_id))
+            .where(Video.id == video_id)
         )
     ).one_or_none()
-    if row is None or row.state is not VideoState.COMPLETE or not row.dir_path:
+    if row is None or row[0].state is not VideoState.COMPLETE:
         raise HTTPException(status_code=404)
-    root = request.app.state.archive_root.resolve()
-    directory = (root / row.dir_path).resolve()
-    if not directory.is_relative_to(root) or not directory.is_dir():
+    directory = checked_dir(request.app.state.archive_root, row[0])
+    if directory is None or not directory.is_dir():
         raise HTTPException(status_code=404)
-    return row[2], directory
+    return row[1], directory.resolve()
 
 
 async def _stored_file(request: Request, session: AsyncSession, video_id: str, ext: str) -> Path:
@@ -248,8 +250,11 @@ async def _stored_file(request: Request, session: AsyncSession, video_id: str, e
     ext = ext or stored_ext
     if not isinstance(ext, str) or not ext:
         raise HTTPException(status_code=404)
-    path = (directory / f"{video_id}.{ext}").resolve()
-    if not path.is_relative_to(request.app.state.archive_root.resolve()) or not path.is_file():
+    try:
+        path = contained(directory, f"{video_id}.{ext}", 1)
+    except UnsafePath:
+        raise HTTPException(status_code=404) from None
+    if not path.is_file():
         raise HTTPException(status_code=404)
     return path
 
