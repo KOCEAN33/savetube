@@ -24,11 +24,16 @@ from savetube.config import Settings
 from savetube.db.migrate import migrate
 from savetube.db.models import (
     Channel,
+    CookieProfile,
     DownloadSettings,
+    EncodeJob,
+    EncodeState,
     FormatWatch,
     Job,
     JobKind,
     JobState,
+    Membership,
+    MissReason,
     Source,
     SourceKind,
     StorageSample,
@@ -42,8 +47,9 @@ from sqlalchemy.orm import Session
 DB_RE = re.compile(r"savetube_test_\d+_[0-9a-f]+")
 NOW = datetime.now(UTC)
 
-MAIN = "UCe2eMainChannel000000001"
-OTHER = "UCe2eOtherChannel00000002"
+MAIN = "UCe2eMainChannel00000001"
+OTHER = "UCe2eOtherChannel0000002"
+ALPHA = "UCe2eAlphaChannel0000003"
 PLAYABLE = "e2ePlay0001"
 
 
@@ -151,6 +157,7 @@ def seed(session: Session, archive_root: Path) -> dict:
                 name="E2E Main",
                 dir_name=main_dir,
                 watch_lives=True,
+                avatar_url="https://yt3.ggpht.com/e2e-main-avatar",
             ),
             Channel(
                 id=OTHER,
@@ -443,6 +450,9 @@ def seed(session: Session, archive_root: Path) -> dict:
             window_end=time(7, 0),
             window_enabled=False,
             daily_limit=20,
+            blocked_until=NOW + timedelta(hours=1),
+            block_count=1,
+            cookie_profile="main",
         )
     )
     session.add(
@@ -450,7 +460,204 @@ def seed(session: Session, archive_root: Path) -> dict:
             sampled_at=NOW, total_bytes=4_000_000_000_000, free_bytes=1_500_000_000_000
         )
     )
-    return {"channel_id": MAIN, "video_id": PLAYABLE, "media": media}
+    rule_rows(session, video, tab_videos, tab_streams)
+    return {
+        "channel_id": MAIN,
+        "other_channel_id": OTHER,
+        "video_id": PLAYABLE,
+        "media": media,
+        **RULE_IDS,
+    }
+
+
+# The ids ui_rules.py opens, beside the smoke's.
+RULE_IDS = {
+    "failed_video_id": "e2eFail0001",
+    "gone_video_id": "e2eGone0001",
+    "staged_video_id": "e2eStag0001",
+    "recording_video_id": "e2eRecNow001",
+    "held_video_id": "e2eHeld0001",
+    "waiting_source_url": "https://www.youtube.com/playlist?list=PLe2eWaitFirst",
+}
+
+
+def rule_rows(session: Session, video, tab_videos: Source, tab_streams: Source) -> None:
+    """Rows the frontend rule checks need beyond the smoke's. None of them adds a
+    failed archive job or a stored H.264 video, which the smoke counts."""
+    # Enough complete uploads for a second page of a channel tab.
+    bulk = [
+        video(
+            f"e2eBulk{i:04d}",
+            MAIN,
+            VideoType.VIDEOS,
+            f"Bulk upload {i:02d}",
+            date(2025, 1, 1) + timedelta(days=i),
+            age_days=30 + i,
+        )
+        for i in range(31)
+    ]
+    others = [
+        video(
+            "e2eStag0001",
+            MAIN,
+            VideoType.VIDEOS,
+            "Staged upload",
+            date(2026, 10, 20),
+            state=VideoState.STAGED,
+        ),
+        video("e2eRecNow001", MAIN, VideoType.LIVES, "Live right now", None,
+              state=VideoState.DOWNLOADING),
+        video("e2eRecSoon01", MAIN, VideoType.LIVES, "Sooner stream", None,
+              state=VideoState.PENDING),
+        video("e2eRecLive01", MAIN, VideoType.LIVES, "Found live stream", None,
+              state=VideoState.PENDING),
+        video("e2ePrep0001", MAIN, VideoType.VIDEOS, "Preparing upload", date(2026, 10, 21),
+              state=VideoState.DOWNLOADING),
+        # Stored as VP9 and AAC, and the probe offers AV1 and Opus: a held upgrade,
+        # because the VOD runs 2 s longer than the stored file.
+        video(
+            "e2eHeld0001",
+            MAIN,
+            VideoType.LIVES,
+            "Held stream",
+            date(2026, 9, 10),
+            info={
+                "id": "e2eHeld0001",
+                "title": "Held stream",
+                "format_id": "248+140",
+                "requested_formats": [
+                    {"format_id": "248", "vcodec": "vp09.00.40.08", "acodec": "none",
+                     "height": 1080, "fps": 30, "tbr": 2000.0, "protocol": "https"},
+                    {"format_id": "140", "vcodec": "none", "acodec": "mp4a.40.2",
+                     "abr": 128.0, "protocol": "https"},
+                ],
+            },
+        ),
+        *[
+            video(f"e2eMiss{i:04d}", MAIN, VideoType.LIVES, f"Missed stream {i}", None,
+                  state=VideoState.FAILED)
+            for i in range(8)
+        ],
+    ]
+    # The helper stores a size for complete videos only.
+    others[0].size_bytes = 70_000_000
+    session.add_all([*bulk, *others])
+    session.flush()
+    for v in [*bulk, *others]:
+        source = tab_streams if v.type is VideoType.LIVES else tab_videos
+        session.add(VideoSource(video_id=v.id, source_id=source.id))
+
+    jobs = [
+        Job(kind=JobKind.RECORD, state=JobState.RUNNING, video_id="e2eRecNow001", attempts=1,
+            scheduled_at=NOW - timedelta(minutes=35), started_at=NOW - timedelta(minutes=30),
+            progress={"done": 734_003_200, "speed": 2_000_000}),
+        Job(kind=JobKind.RECORD, state=JobState.QUEUED, video_id="e2eRecSoon01",
+            scheduled_at=NOW + timedelta(hours=2)),
+        Job(kind=JobKind.RECORD, state=JobState.QUEUED, video_id="e2eRecLive01"),
+        Job(kind=JobKind.ARCHIVE, state=JobState.RUNNING, video_id="e2ePrep0001", attempts=1,
+            started_at=NOW - timedelta(seconds=20)),
+        *[
+            Job(kind=JobKind.RECORD, state=JobState.MISSED, video_id=f"e2eMiss{i:04d}",
+                miss_reason=MissReason.DVR_OFF, started_at=NOW - timedelta(days=3, hours=i),
+                finished_at=NOW - timedelta(days=3, hours=i))
+            for i in range(8)
+        ],
+        # Finished runs for the second page of the finished lists, one of them a year back.
+        *[
+            Job(kind=JobKind.ARCHIVE, state=JobState.SUCCEEDED, video_id="e2eOther001",
+                attempts=1, started_at=NOW - timedelta(days=4, hours=i, minutes=5),
+                finished_at=NOW - timedelta(days=4, hours=i))
+            for i in range(11)
+        ],
+        Job(kind=JobKind.ARCHIVE, state=JobState.SUCCEEDED, video_id="e2eOther001",
+            attempts=1, started_at=datetime(NOW.year - 1, 3, 4, 1, 0, 0, tzinfo=UTC),
+            finished_at=datetime(NOW.year - 1, 3, 4, 1, 2, 3, tzinfo=UTC)),
+    ]
+    session.add_all(jobs)
+
+    session.add(
+        FormatWatch(
+            video_id="e2eHeld0001",
+            started_at=NOW - timedelta(days=2),
+            checked_at=NOW - timedelta(hours=2),
+            vod_duration=597.5,
+            stored_duration=600.0,
+            formats=[
+                {"format_id": "398", "protocol": "https", "vcodec": "av01.0.08M.08",
+                 "acodec": "none", "height": 1080, "fps": 30, "tbr": 1500.0},
+                {"format_id": "248", "protocol": "https", "vcodec": "vp09.00.40.08",
+                 "acodec": "none", "height": 1080, "fps": 30, "tbr": 2000.0},
+                {"format_id": "251", "protocol": "https", "vcodec": "none",
+                 "acodec": "opus", "abr": 130.0},
+                {"format_id": "140", "protocol": "https", "vcodec": "none",
+                 "acodec": "mp4a.40.2", "abr": 128.0},
+            ],
+        )
+    )
+    session.add_all(
+        [
+            EncodeJob(video_id="e2eOther001", state=EncodeState.QUEUED, profile="hq",
+                      source_path="e2e/other.mkv", source_size=50_000_000),
+            EncodeJob(video_id="e2eLive0001", state=EncodeState.FAILED, profile="hq",
+                      source_path="e2e/live.mkv", source_size=50_000_000,
+                      result_size=61_000_000, reason="result larger than its source",
+                      log_tail="check: result 61000000 bytes over source 50000000",
+                      finished_at=NOW - timedelta(hours=5)),
+        ]
+    )
+
+    # A tracked channel whose name sorts first, though it is stored last.
+    session.add(
+        Channel(id=ALPHA, handle="@alphae2e", name="Alpha E2E",
+                dir_name=channel_dir_name("Alpha E2E", ALPHA))
+    )
+    session.flush()
+    session.add(
+        Source(url=f"https://www.youtube.com/channel/{ALPHA}/videos", kind=SourceKind.TAB,
+               channel_id=ALPHA, archiving=True, last_polled_at=NOW - timedelta(hours=3))
+    )
+    # Playlist sources of the main channel disagree on other_channels: a mixed checkbox.
+    session.add(
+        Source(url="https://www.youtube.com/playlist?list=PLe2eSmokeTwo", kind=SourceKind.PLAYLIST,
+               title="E2E Playlist Two", channel_id=MAIN, archiving=True, other_channels=True,
+               last_polled_at=NOW - timedelta(hours=1))
+    )
+    # A failing source of a tracked channel, and sources no poll has given a channel yet.
+    session.add_all(
+        [
+            Source(url=f"https://www.youtube.com/channel/{MAIN}/shorts", kind=SourceKind.TAB,
+                   channel_id=MAIN, archiving=True, last_polled_at=NOW - timedelta(minutes=40),
+                   last_error="ERROR: [youtube:tab] shorts: HTTP Error 503: Service Unavailable"),
+            Source(url=RULE_IDS["waiting_source_url"], kind=SourceKind.PLAYLIST, archiving=True),
+            Source(url="https://www.youtube.com/playlist?list=PLe2eWaitFailed",
+                   kind=SourceKind.PLAYLIST, archiving=True,
+                   last_polled_at=NOW - timedelta(minutes=10),
+                   last_error="ERROR: [youtube:tab] PLe2eWaitFailed: "
+                   + "The playlist does not exist or is private, and yt-dlp gave up listing it. " * 3),
+            Source(url="https://www.youtube.com/playlist?list=PLe2eWaitOff",
+                   kind=SourceKind.PLAYLIST, enabled=False, archiving=True),
+        ]
+    )
+
+    # main reads its account, spare's read failed and googlevideo refused it.
+    session.add_all(
+        [
+            CookieProfile(name="main", seen_at=NOW, account_name="vivi kikirara",
+                          account_handle="@vivikikirara", account_digest="0" * 64,
+                          account_checked_at=NOW - timedelta(days=1)),
+            CookieProfile(name="spare", seen_at=NOW, account_checked_at=NOW - timedelta(hours=6),
+                          blocked_until=NOW + timedelta(hours=3), block_count=1),
+        ]
+    )
+    session.flush()
+    session.add_all(
+        [
+            Membership(channel_id=MAIN, profile="main", is_member=True,
+                       checked_at=NOW - timedelta(hours=8), video_id="e2eMembr001"),
+            Membership(channel_id=OTHER, profile="spare", is_member=False,
+                       checked_at=NOW - timedelta(hours=9), video_id="e2eOther001"),
+        ]
+    )
 
 
 def create(name: str, archive_root: Path, manifest: Path) -> None:
