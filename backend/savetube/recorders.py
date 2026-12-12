@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from savetube import cookies, logs, membership, watch
 from savetube.config import Settings
-from savetube.db.models import Job, JobKind, JobState, MissReason, Video, VideoState
+from savetube.db.models import Channel, Job, JobKind, JobState, MissReason, Video, VideoState
 from savetube.jobs.recording import (
     NOT_STARTED_LIMIT,
     NOT_STARTED_LOG,
@@ -90,9 +90,19 @@ async def start_recorders(
                 "recorder.created",
                 job=job.id,
                 video=job.video_id,
+                **await _names(session, job.video_id),
                 name=name,
                 scheduled=job.scheduled_at.isoformat() if job.scheduled_at else None,
             )
+
+
+async def _names(session: AsyncSession, video_id: str | None) -> dict[str, str | None]:
+    """The channel and title fields of a recorder line."""
+    video = await session.get(Video, video_id) if video_id is not None else None
+    if video is None:
+        return {"channel": None, "title": None}
+    channel = await session.get(Channel, video.channel_id)
+    return {"channel": channel.name, "title": logs.cut(video.title, 80)}
 
 
 async def _recording(session: AsyncSession, settings: Settings, job: Job) -> Recording:
@@ -174,6 +184,7 @@ async def _apply(
                 "recorder.stored",
                 job=job_id,
                 video=job.video_id,
+                **await _names(session, job.video_id),
                 size=human_bytes(video.size_bytes) if video.size_bytes is not None else None,
                 path=video.dir_path,
             )

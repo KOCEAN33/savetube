@@ -4,7 +4,16 @@ from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from conftest import ADMIN_URL, _block_state, _home, _record_live, _sql, _Steps
+from conftest import (
+    ADMIN_URL,
+    _block_state,
+    _events,
+    _fields,
+    _home,
+    _record_live,
+    _sql,
+    _Steps,
+)
 
 from savetube.db import make_engine, make_sessionmaker
 from savetube.db.models import Job, JobState, MissReason, Video, VideoState
@@ -101,6 +110,22 @@ async def test_a_recorder_gets_the_channel_format_and_gives_up_a_day_past_the_st
     assert rec.format == "ba"
     assert rec.wait_until == datetime(2026, 10, 24, 16, tzinfo=UTC)
     assert (rec.profile, rec.member_profile, rec.members) == (None, None, False)
+
+
+@pytest.mark.anyio
+async def test_recorder_created_and_stored_name_the_channel_and_title(settings, caplog):
+    import logging
+
+    _record_rows(settings, (1, "queued", "NULL"))
+    with caplog.at_level(logging.INFO, logger="savetube"):
+        await _start(settings)
+        _recorded(settings, 1, "v1")
+        await _settle(settings, {1: "succeeded"})
+    [created] = _events(caplog, "recorder.created")
+    [stored] = _events(caplog, "recorder.stored")
+    for line in (created, stored):
+        fields = _fields(line)
+        assert (fields.get("channel"), fields.get("title")) == ("A", "t")
 
 
 @pytest.mark.anyio

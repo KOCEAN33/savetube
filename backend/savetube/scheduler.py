@@ -16,7 +16,7 @@ from pathlib import Path
 from procrastinate.jobs import Status
 from sqlalchemy import func, select
 
-from savetube import cookies, encode, k8s, scan, scheduler_api
+from savetube import cookies, encode, k8s, metrics, scan, scheduler_api
 from savetube.cleanup import clean_database
 from savetube.config import Settings
 from savetube.db import default_sessionmaker
@@ -401,6 +401,9 @@ async def run(settings: Settings) -> None:
             tg.create_task(_every("cookie profiles", lambda: record_profiles(settings)))
             # Its own loop, so a slow read never delays recording the profiles.
             tg.create_task(_every("cookie accounts", lambda: read_accounts(settings)))
+            tg.create_task(
+                _every("metrics", lambda: metrics.refresh(default_sessionmaker(), settings))
+            )
             tg.create_task(
                 _every(
                     "source poll",

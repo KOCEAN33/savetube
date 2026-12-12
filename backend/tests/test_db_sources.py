@@ -354,6 +354,7 @@ async def test_poll_done_counts_each_skip_reason(settings, caplog):
     done.pop("took")
     assert done == {
         "source": 1,
+        "url": "https://www.youtube.com/@chan/videos",
         "listed": 5,
         "passed": 1,
         "queued": 1,
