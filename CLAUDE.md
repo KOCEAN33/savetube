@@ -2,6 +2,6 @@
 
 Merging: a worktree branch lands on main locally, without a PR or the user's approval. Rebase it on main and merge with `--ff-only`. When the rebase conflicts, merge with a merge commit instead. Push main directly; a push to main runs lint and tests only. Release only when the user asks: `gh workflow run image.yml --ref main` tags, builds, and deploys to production. Renovate lands non-major updates on main by itself. A Renovate major PR is yours to merge with a merge commit, after reading its release notes and once its checks pass.
 
-Design: `docs/plan/`, split by topic, indexed by `docs/plan/README.md`. Traps: `docs/traps.md`. Test and repro commands: `docs/guides/testing.md`. Unscheduled work and open questions: `docs/candidates.md`. Handoff: `docs/NEXT.md`, next steps only.
+Architecture: `ARCHITECTURE.md`. Decisions: `docs/adr/`. Contracts: `docs/contracts/`. Traps: `docs/traps.md`. Test and repro commands: `docs/guides/testing.md`. Unscheduled work and open questions: `docs/candidates.md`. Handoff: `docs/NEXT.md`, next steps only.
 
 Facts this project shares with the homelab repositories live in llm-wiki `projects/savetube.md`, the card that links the homelab pages it depends on.
