@@ -206,16 +206,25 @@ def test_delete_refuses_a_video_a_job_holds(settings, monkeypatch, busy):
 
 
 @pytest.mark.anyio
-async def test_a_failed_removal_leaves_the_row_stored_and_a_retry_removes_what_is_left(settings):
+async def test_a_failed_removal_leaves_the_row_stored_and_a_retry_removes_what_is_left(
+    settings, monkeypatch
+):
     import asyncio
 
     from savetube import removal
 
     video, original = _stored(settings)
-    stuck = video / "subs"
-    stuck.mkdir()
-    (stuck / "v1.en.vtt").write_bytes(b"s")
-    stuck.chmod(0o555)
+    partial = video / "subs"
+    partial.mkdir()
+    (partial / "v1.en.vtt").write_bytes(b"s")
+    real_rmtree = removal.shutil.rmtree
+
+    def failing_rmtree(path, *args, **kwargs):
+        # Removes part of the tree, then fails the way a busy file would.
+        real_rmtree(partial)
+        raise OSError("device busy")
+
+    monkeypatch.setattr(removal.shutil, "rmtree", failing_rmtree)
     engine = make_engine(settings.sqlalchemy_url)
     sessionmaker = make_sessionmaker(engine)
 
@@ -227,11 +236,9 @@ async def test_a_failed_removal_leaves_the_row_stored_and_a_retry_removes_what_i
         with pytest.raises(OSError):
             await delete()
         assert _video_row(settings)[:2] == ("complete", DIR)
-        stuck.chmod(0o755)
+        monkeypatch.setattr(removal.shutil, "rmtree", real_rmtree)
         await delete()
     finally:
-        if stuck.exists():
-            stuck.chmod(0o755)
         await engine.dispose()
 
     assert not video.exists() and not original.exists()
