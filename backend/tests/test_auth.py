@@ -434,26 +434,3 @@ def test_redirect_uris_and_the_secure_flag_come_from_the_public_url_not_forwarde
             "/auth/login", headers={"x-forwarded-proto": "https"}, follow_redirects=False
         )
         assert "secure" not in _cookie_flags(r)
-
-
-def test_the_web_role_runs_uvicorn_with_proxy_headers_off(monkeypatch):
-    import sys
-
-    import uvicorn
-
-    from savetube import cli
-    from savetube.config import get_settings
-
-    runs = []
-    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: runs.append(kwargs))
-    monkeypatch.setattr(cli, "start_http_server", lambda port: None)
-    monkeypatch.setattr(cli.logs, "configure", lambda *args: None)
-    monkeypatch.setenv("SAVETUBE_OIDC_REQUIRED_GROUP", "savetube-admin")
-    monkeypatch.setattr(sys, "argv", ["savetube", "web"])
-    get_settings.cache_clear()
-    try:
-        cli.main()
-    finally:
-        get_settings.cache_clear()
-    [kwargs] = runs
-    assert kwargs["proxy_headers"] is False

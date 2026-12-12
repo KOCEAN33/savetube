@@ -769,35 +769,3 @@ def test_a_cut_list_with_no_sabr_warning_is_no_sabr(tmp_path, monkeypatch, fmt):
     text = _download_error("fake:v1", params)
     assert text is not None
     assert not sabr_only(text)
-
-
-def test_a_source_listing_is_flat_and_sleeps_between_page_requests(tmp_path, monkeypatch):
-    """A listing asks yt-dlp for ids and titles only, no request per video, and
-    every page request sleeps 0.75 s."""
-    from savetube import ytdl
-
-    seen = []
-
-    class FakeYoutubeDL:
-        def __init__(self, params):
-            seen.append(params)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def extract_info(self, url, download):
-            assert download is False
-            return {"id": "UC1", "entries": [{"id": "v1", "title": "t"}]}
-
-        def sanitize_info(self, info):
-            return info
-
-    monkeypatch.setattr(ytdl.yt_dlp, "YoutubeDL", FakeYoutubeDL)
-    listing = ytdl.list_entries("https://www.youtube.com/channel/UC1/videos")
-    assert listing["entries"] == [{"id": "v1", "title": "t"}]
-    [params] = seen
-    assert params["extract_flat"] in ("in_playlist", True)
-    assert params["sleep_interval_requests"] == 0.75

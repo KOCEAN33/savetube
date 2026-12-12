@@ -37,6 +37,6 @@ api-types api-types-check:
 web:
 	$(PY) savetube web
 
-# Frontend smoke and rule checks in Chrome against a fresh seeded database (e2e/run.sh).
+# Frontend smoke in Chrome against a fresh seeded database (e2e/run.sh).
 e2e-smoke:
 	@$(ENV) e2e/run.sh

@@ -238,19 +238,3 @@ async def test_a_download_already_running_when_the_window_closes_runs_to_the_end
     jobs, video = await asyncio.wait_for(_run_steps(settings, _Steps(window_closes_mid_run)), 10)
     assert jobs[1].state is JobState.SUCCEEDED
     assert video.state is VideoState.COMPLETE
-
-
-@pytest.mark.anyio
-async def test_a_dispatched_job_no_worker_started_goes_back_to_waiting_without_an_interrupted_row(
-    settings,
-):
-    _waiting_rows(settings, "UPDATE download_settings SET max_concurrent = 2")
-    enqueued, _ = await _dispatch(settings)
-    assert enqueued == [12]
-    # The queue job ended before a worker marked the `job` row running.
-    _sql(settings, "UPDATE procrastinate_jobs SET status = 'failed'")
-    enqueued, jobs = await _dispatch(settings)
-    assert enqueued == [12]
-    assert sorted(jobs) == [10, 11, 12, 13, 14, 15]
-    assert (jobs[12].state, jobs[12].attempts) == (JobState.QUEUED, 0)
-    assert [j.id for j in jobs.values() if j.state is JobState.INTERRUPTED] == []

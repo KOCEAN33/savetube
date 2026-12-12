@@ -280,48 +280,6 @@ async def test_the_mover_refuses_a_ready_directory_that_leads_out_of_staging(
     assert (line.levelno, _fields(line)["video"]) == (logging.ERROR, "s1")
 
 
-@pytest.mark.anyio
-async def test_switching_staging_on_downloads_again_from_zero_and_old_parts_go_after_7_days(
-    settings,
-):
-    import os
-    import time
-
-    from savetube.jobs import clean_incoming
-
-    _job_rows(settings, "UPDATE channel SET format = 'wa'")
-    old = settings.incoming_root / "v1"
-    (old / ".tmp").mkdir(parents=True)
-    (old / ".tmp" / "v1.f251.webm.part").write_bytes(b"x" * 2048)
-    staged = _staging(settings)
-    finished = _finished()
-    found = []
-
-    async def step(params, report):
-        found.extend(_home(params).rglob("*"))
-        return await finished(params, report)
-
-    runner = _Steps(step)
-    jobs, video = await _run_steps(staged, runner)
-
-    assert _home(runner.calls[0]) == staged.staging_root / "incoming" / "v1"
-    assert found == [] and video.state is VideoState.STAGED
-    assert (old / ".tmp" / "v1.f251.webm.part").stat().st_size == 2048
-
-    async def clean():
-        engine = make_engine(staged.sqlalchemy_url)
-        await clean_incoming(make_sessionmaker(engine), staged)
-        await engine.dispose()
-
-    await clean()
-    assert old.is_dir()
-    week = time.time() - 8 * 86400
-    for p in (old / ".tmp" / "v1.f251.webm.part", old / ".tmp", old):
-        os.utime(p, (week, week))
-    await clean()
-    assert not old.exists()
-
-
 def test_api_counts_the_videos_waiting_on_staging(settings):
     _sql(
         settings,

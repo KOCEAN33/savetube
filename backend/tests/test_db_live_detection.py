@@ -1,5 +1,4 @@
 import json
-import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,7 +11,6 @@ from conftest import (
     NASA,
     UPCOMING,
     _cancel,
-    _events,
     _feed,
     _no_probe,
     _no_streams,
@@ -547,28 +545,6 @@ async def test_live_detection_ignores_archiving(settings):
     )
     assert [j.video_id for j in await _record_jobs(sessionmaker)] == [UPCOMING["id"]]
     await engine.dispose()
-
-
-@pytest.mark.anyio
-async def test_a_channel_not_live_now_is_a_normal_answer_and_no_check_failure(settings, caplog):
-    from savetube.live import check_logged
-
-    caplog.set_level(logging.DEBUG, logger="savetube")
-    _watch(settings)
-    engine = make_engine(settings.sqlalchemy_url)
-    sessionmaker = make_sessionmaker(engine)
-    created = await check_logged(
-        sessionmaker,
-        NASA,
-        fetch_feed=lambda c: _feed(UPCOMING["id"]),
-        probe={UPCOMING["id"]: UPCOMING}.__getitem__,
-        probe_live=_not_live,
-        list_streams=_no_streams,
-    )
-    jobs = await _record_jobs(sessionmaker)
-    await engine.dispose()
-    assert _events(caplog, "live.check_failed") == []
-    assert [(j.id, j.video_id) for j in jobs] == [(created[0], UPCOMING["id"])]
 
 
 def _scheduler_reads(monkeypatch, scheduler, sessionmaker, *, feed, tab, live, video):

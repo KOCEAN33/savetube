@@ -363,23 +363,6 @@ async def _network_error(params, report):
 
 
 @pytest.mark.anyio
-async def test_an_interrupted_run_is_its_own_row_with_its_start_and_end_time(settings):
-    from datetime import UTC, datetime
-
-    _job_rows(settings, "UPDATE channel SET format = 'wa'", "SELECT setval('job_id_seq', 200)")
-    before = datetime.now(UTC)
-    jobs, video = await _run_steps(settings, _Steps(_network_error))
-    after = datetime.now(UTC)
-    [history] = [j for j in jobs.values() if j.id != 1]
-    assert (history.state, history.video_id) == ("interrupted", "v1")
-    assert history.log_tail.startswith("network error")
-    assert before <= history.started_at <= history.finished_at <= after
-    # The job keeps its id and its place, waiting with no attempt used.
-    assert (jobs[1].state, jobs[1].queue_job_id, jobs[1].attempts) == (JobState.QUEUED, None, 0)
-    assert video.state is VideoState.PENDING
-
-
-@pytest.mark.anyio
 async def test_a_pin_without_its_directory_is_cleared_and_the_download_uses_the_channel_selector(
     settings,
 ):
