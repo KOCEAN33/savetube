@@ -67,7 +67,7 @@ def settle(page: Page) -> None:
 
 
 def short_time(iso: str) -> str:
-    """The time form frontend.md:17 names: HH:mm today, MM/DD HH:mm this year,
+    """The time form the UI uses: HH:mm today, MM/DD HH:mm this year,
     YYYY/MM/DD HH:mm before."""
     d = datetime.fromisoformat(iso).astimezone(TZ)
     now = datetime.now(TZ)
@@ -170,7 +170,6 @@ def youtube_link_rules(scope: Locator) -> int:
     return n
 
 
-# frontend.md:8
 def sidebar_lists_pages_then_tracked_channels_by_name(page: Page) -> str:
     page.goto(BASE + "/channels")
     expect(page).to_have_url(BASE + "/")
@@ -208,7 +207,6 @@ def sidebar_lists_pages_then_tracked_channels_by_name(page: Page) -> str:
     return "6 pages, 3 channels by name with counts, filter by name and handle, + opens the modal"
 
 
-# frontend.md:14
 def live_recording_now_shows_progress_without_percent(page: Page) -> str:
     recorders = {"available": True, "recorders": []}
 
@@ -259,19 +257,16 @@ def live_recording_now_shows_progress_without_percent(page: Page) -> str:
     return "bytes, speed, times, no percent; badge only without a Job or on a retry"
 
 
-# frontend.md:14
 def live_recording_now_refetches_every_3_s_while_recording(page: Page) -> str:
     match = jobs_request(kind=["record"], state=["running"])
     return assert_refetch(page, "/live", match, idle_mock=False)
 
 
-# frontend.md:14
 def live_recording_now_refetches_every_15_s_while_idle(page: Page) -> str:
     match = jobs_request(kind=["record"], state=["running"])
     return assert_refetch(page, "/live", match, idle_mock=True)
 
 
-# frontend.md:15
 def live_scheduled_lists_live_now_first_then_by_start(page: Page) -> str:
     page.goto(BASE + "/live")
     rows = section(page, "Scheduled").locator("li")
@@ -290,7 +285,6 @@ def live_scheduled_lists_live_now_first_then_by_start(page: Page) -> str:
     return "live now, +2 h, +5 h, each with video, YouTube and channel links"
 
 
-# frontend.md:17
 def every_time_is_local_short_with_seconds_on_hover(page: Page) -> str:
     def finished(r) -> bool:
         return path_of(r.url) == "/api/jobs" and "succeeded" in query_of(r.url).get("state", [])
@@ -319,7 +313,6 @@ def every_time_is_local_short_with_seconds_on_hover(page: Page) -> str:
     return f"{len(shown)} finish times in {sorted(forms)} forms"
 
 
-# frontend.md:18
 def job_state_shows_attempt_count_past_one(page: Page) -> str:
     page.goto(BASE + "/downloads?resolved=show&state=failed")
     rows = section(page, "Finished").locator("tbody tr")
@@ -329,7 +322,6 @@ def job_state_shows_attempt_count_past_one(page: Page) -> str:
     return "×3 on the third attempt, nothing on the first"
 
 
-# frontend.md:20
 def every_profile_shows_its_account(page: Page) -> str:
     main = "main / vivi kikirara (@vivikikirara)"
     spare = "spare / account unknown"
@@ -349,7 +341,6 @@ def every_profile_shows_its_account(page: Page) -> str:
     return "profile select, Memberships columns and the channel list"
 
 
-# frontend.md:22
 def settings_links_re_encoding_after_download_limits(page: Page) -> str:
     page.goto(BASE + "/settings")
     expect(page.get_by_role("heading", name="Memberships")).to_be_visible()
@@ -362,7 +353,6 @@ def settings_links_re_encoding_after_download_limits(page: Page) -> str:
     return "Re-encoding follows Download limits and opens /encode"
 
 
-# frontend.md:23
 def settings_memberships_table_per_channel_and_profile(page: Page) -> str:
     page.goto(BASE + "/settings")
     table = section(page, "Memberships").get_by_role("table")
@@ -384,7 +374,6 @@ def settings_memberships_table_per_channel_and_profile(page: Page) -> str:
     return "a row per checked channel, a column per profile"
 
 
-# frontend.md:24
 def header_pause_switch_confirms_pause_and_resumes_at_once(page: Page) -> str:
     def put(r) -> bool:
         return path_of(r.url) == "/api/download-settings/paused" and r.method == "PUT"
@@ -443,7 +432,6 @@ def header_pause_switch_confirms_pause_and_resumes_at_once(page: Page) -> str:
     return "on 8 pages, confirm before pause, resume at once, another tab's pause shows"
 
 
-# frontend.md:25
 def header_shows_youtube_and_profile_blocks(page: Page) -> str:
     def settings(r) -> bool:
         return path_of(r.url) == "/api/download-settings"
@@ -470,7 +458,6 @@ def header_shows_youtube_and_profile_blocks(page: Page) -> str:
     return "YouTube block and spare's refusal, with what waits on hover"
 
 
-# frontend.md:26
 def user_menu_holds_only_log_out(page: Page) -> str:
     page.goto(BASE + "/")
     page.locator("[data-slot=sidebar-footer]").get_by_role("button").click()
@@ -482,7 +469,6 @@ def user_menu_holds_only_log_out(page: Page) -> str:
     return "one item, no name or email"
 
 
-# frontend.md:27
 def create_form_opens_in_a_large_centred_modal(page: Page) -> str:
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(BASE + "/")
@@ -499,7 +485,6 @@ def create_form_opens_in_a_large_centred_modal(page: Page) -> str:
     return f"{box['width']:.0f}x{box['height']:.0f} in the middle"
 
 
-# frontend.md:28
 def youtube_links_open_a_new_tab_without_opener(page: Page) -> str:
     counted = 0
     page.goto(BASE + "/downloads?resolved=show")
@@ -541,7 +526,6 @@ def youtube_links_open_a_new_tab_without_opener(page: Page) -> str:
     return f"{counted} YouTube links"
 
 
-# frontend.md:32
 def home_sources_waiting_lists_sources_without_a_channel(page: Page) -> str:
     page.clock.install()
     with page.expect_response(lambda r: path_of(r.url) == "/api/sources") as resp:
@@ -577,7 +561,6 @@ def home_sources_waiting_lists_sources_without_a_channel(page: Page) -> str:
     return "first card; error cut to 120; disabled has no button; leaving refetches channels"
 
 
-# frontend.md:41
 def home_attention_lines_link_to_their_pages(page: Page) -> str:
     with page.expect_response(lambda r: path_of(r.url) == "/api/attention") as resp:
         page.goto(BASE + "/")
@@ -624,7 +607,6 @@ def home_attention_lines_link_to_their_pages(page: Page) -> str:
     return f"{len(items)} lines: video, channel and Settings targets with their details"
 
 
-# frontend.md:43
 def home_attention_shows_ten_then_more_and_hides_when_empty(page: Page) -> str:
     with page.expect_response(lambda r: path_of(r.url) == "/api/attention") as resp:
         page.goto(BASE + "/")
@@ -656,7 +638,6 @@ def home_attention_shows_ten_then_more_and_hides_when_empty(page: Page) -> str:
     return f"10 of {total}, Show {total - 10} more, refetched, gone when empty"
 
 
-# frontend.md:44
 def home_recording_line_shows_while_a_live_records(page: Page) -> str:
     page.goto(BASE + "/")
     open_live = page.get_by_role("link", name="Open Live")
@@ -676,7 +657,6 @@ def home_recording_line_shows_while_a_live_records(page: Page) -> str:
     return "count, titles and Open Live; hidden with nothing recording"
 
 
-# frontend.md:47
 def home_downloads_view_all_opens_downloads(page: Page) -> str:
     page.goto(BASE + "/")
     card(page, "Downloads").get_by_role("link", name="View all").click()
@@ -685,19 +665,16 @@ def home_downloads_view_all_opens_downloads(page: Page) -> str:
     return "View all -> /downloads"
 
 
-# frontend.md:48
 def home_downloads_refetch_every_3_s_while_running(page: Page) -> str:
     match = jobs_request(kind=["archive", "replace"], state=["running"])
     return assert_refetch(page, "/", match, idle_mock=False)
 
 
-# frontend.md:48
 def home_downloads_refetch_every_15_s_while_idle(page: Page) -> str:
     match = jobs_request(kind=["archive", "replace"], state=["running"])
     return assert_refetch(page, "/", match, idle_mock=True)
 
 
-# frontend.md:51
 def home_breakdown_rows_open_channel_and_type(page: Page) -> str:
     page.goto(BASE + "/")
     panel = page.get_by_role("tabpanel")
@@ -726,7 +703,6 @@ def downloads_section(page: Page, prefix: str) -> Locator:
     )
 
 
-# frontend.md:57
 def downloads_lists_page_ten_jobs_with_channel_column(page: Page) -> str:
     def queued(r) -> bool:
         return path_of(r.url) == "/api/jobs" and query_of(r.url).get("state") == ["queued"]
@@ -753,7 +729,6 @@ def downloads_lists_page_ten_jobs_with_channel_column(page: Page) -> str:
     return f"queued title counts {total}, finished pages of 10 under fpage"
 
 
-# frontend.md:58
 def downloads_tables_line_up_and_channel_truncates(page: Page) -> str:
     page.goto(BASE + "/downloads?resolved=show")
     queued = downloads_section(page, "Queued").locator("thead th")
@@ -779,19 +754,16 @@ def downloads_tables_line_up_and_channel_truncates(page: Page) -> str:
     return "queued and finished columns line up, channel truncates, live table sizes to content"
 
 
-# frontend.md:63
 def downloads_page_refetches_every_3_s_while_running(page: Page) -> str:
     match = jobs_request(kind=["archive", "replace"], state=["running"])
     return assert_refetch(page, "/downloads", match, idle_mock=False)
 
 
-# frontend.md:63
 def downloads_page_refetches_every_15_s_while_idle(page: Page) -> str:
     match = jobs_request(kind=["archive", "replace"], state=["running"])
     return assert_refetch(page, "/downloads", match, idle_mock=True)
 
 
-# frontend.md:71
 def encode_rows_carry_their_actions_and_open_a_failure(page: Page) -> str:
     page.goto(BASE + "/encode")
     waiting = downloads_section(page, "Waiting")
@@ -873,7 +845,6 @@ def checkbox(scope: Locator, label: str) -> Locator:
     return scope.locator("label").filter(has_text=label).get_by_role("checkbox")
 
 
-# frontend.md:79
 def add_channel_choose_step_offers_other_channels_and_keep_all(page: Page) -> str:
     dialog = scanned_dialog(page)
     dialog.get_by_role("button", name="Next").click()
@@ -901,7 +872,6 @@ def add_channel_choose_step_offers_other_channels_and_keep_all(page: Page) -> st
     return "other_channels starts checked with playlists; keep_all skips step 3 both ways"
 
 
-# frontend.md:80
 def add_channel_words_step_previews_titles_and_flags(page: Page) -> str:
     dialog = scanned_dialog(page)
     dialog.get_by_role("button", name="Next").click()
@@ -924,7 +894,6 @@ def add_channel_words_step_previews_titles_and_flags(page: Page) -> str:
     return "flags start off, playlists_pass only with playlists, preview follows the words"
 
 
-# frontend.md:88
 def channel_header_shows_identity_stats_and_badges(page: Page) -> str:
     page.goto(f"{BASE}/channels/{MAIN}")
     head = page.locator("main h2", has_text="E2E Main").locator("xpath=ancestor::div[2]")
@@ -945,7 +914,6 @@ def channel_list(page: Page) -> Locator:
     return page.locator("main .rounded-lg.border").last
 
 
-# frontend.md:90
 def channel_tabs_page_thirty_and_reset_on_change(page: Page) -> str:
     page.goto(f"{BASE}/channels/{MAIN}")
     rows = channel_list(page).locator("ul > li")
@@ -992,7 +960,6 @@ def channel_tabs_page_thirty_and_reset_on_change(page: Page) -> str:
     return "30 rows a page, 9:16 shorts, per-tab search, one sort, page resets"
 
 
-# frontend.md:92
 def channel_downloads_tab_holds_settings_and_jobs(page: Page) -> str:
     page.goto(f"{BASE}/channels/{MAIN}?tab=downloads")
     for title in ("What to archive", "Title words", "Download settings"):
@@ -1004,7 +971,6 @@ def channel_downloads_tab_holds_settings_and_jobs(page: Page) -> str:
     return "What to archive, Title words, Download settings with memberships, Downloads"
 
 
-# frontend.md:93
 def channel_avatar_loads_from_youtube_else_first_letter(page: Page) -> str:
     page.goto(f"{BASE}/channels/{MAIN}")
     items = page.locator("[data-slot=sidebar-content] [data-slot=sidebar-menu-item]")
@@ -1041,7 +1007,6 @@ def channel_patch(r) -> bool:
     return r.request.method == "PATCH" and path_of(r.url) == f"/api/channels/{MAIN}"
 
 
-# frontend.md:94
 def channel_word_flags_save_on_change(page: Page) -> str:
     sec = open_section(page, MAIN, "Title words")
     sent = {}
@@ -1067,7 +1032,6 @@ def channel_word_flags_save_on_change(page: Page) -> str:
     return "each flag PATCHes at once: " + ", ".join(sent)
 
 
-# frontend.md:95
 def channel_download_settings_save_with_the_button(page: Page) -> str:
     sec = open_section(page, MAIN, "Download settings")
     sent: list[str] = []
@@ -1086,7 +1050,6 @@ def channel_download_settings_save_with_the_button(page: Page) -> str:
     return "date cutoff and quality sent by Save only"
 
 
-# frontend.md:96
 def channel_membership_list_is_read_only(page: Page) -> str:
     sec = open_section(page, MAIN, "Download settings")
     item = sec.locator("li").filter(has_text="main / vivi kikirara (@vivikikirara)")
@@ -1099,7 +1062,6 @@ def channel_membership_list_is_read_only(page: Page) -> str:
     return "profile, result and check time, no control"
 
 
-# frontend.md:97
 def channel_sections_start_folded_and_share_open_state(page: Page) -> str:
     page.goto(f"{BASE}/channels/{MAIN}?tab=downloads")
     titles = ("What to archive", "Title words", "Download settings")
@@ -1127,7 +1089,6 @@ def channel_sections_start_folded_and_share_open_state(page: Page) -> str:
 OTHER_LABEL = "Also download videos other channels uploaded to these playlists"
 
 
-# frontend.md:98
 def channel_other_channels_checkbox_mixed_sets_every_source(page: Page) -> str:
     sec = open_section(page, MAIN, "What to archive")
     box = checkbox(sec, OTHER_LABEL)
@@ -1151,7 +1112,6 @@ def channel_other_channels_checkbox_mixed_sets_every_source(page: Page) -> str:
     return "mixed with a count; a change PATCHes both playlist sources"
 
 
-# frontend.md:99
 def channel_other_channels_holds_the_first_playlist_choice(page: Page) -> str:
     sec = open_section(page, OTHER, "What to archive")
     box = checkbox(sec, OTHER_LABEL)
@@ -1172,7 +1132,6 @@ def channel_other_channels_holds_the_first_playlist_choice(page: Page) -> str:
     return "starts checked, reload resets it, Track all playlists sends it"
 
 
-# frontend.md:100
 def channel_other_channels_hint_sits_under_the_checkbox(page: Page) -> str:
     for channel_id in (MAIN, OTHER):
         sec = open_section(page, channel_id, "What to archive")
@@ -1185,7 +1144,6 @@ def channel_other_channels_hint_sits_under_the_checkbox(page: Page) -> str:
     return "the hint follows the checkbox with and without playlist sources"
 
 
-# frontend.md:101
 def channel_downloads_lists_running_queued_and_finished(page: Page) -> str:
     def dispatch(r) -> bool:
         q = query_of(r.url)
@@ -1232,19 +1190,16 @@ def channel_downloads_lists_running_queued_and_finished(page: Page) -> str:
     return "progress line, dispatch order, failure opens, pages of 10, 12rem title scrolls"
 
 
-# frontend.md:102
 def channel_downloads_refetch_every_3_s_while_running(page: Page) -> str:
     match = jobs_request(kind=["archive", "replace"], state=["running"], channel_id=MAIN)
     return assert_refetch(page, f"/channels/{MAIN}?tab=downloads", match, idle_mock=False)
 
 
-# frontend.md:102
 def channel_downloads_refetch_every_15_s_while_idle(page: Page) -> str:
     match = jobs_request(kind=["archive", "replace"], state=["running"], channel_id=MAIN)
     return assert_refetch(page, f"/channels/{MAIN}?tab=downloads", match, idle_mock=True)
 
 
-# frontend.md:103
 def download_without_progress_shows_no_percent(page: Page) -> str:
     for path in ("/downloads", f"/channels/{MAIN}?tab=downloads"):
         page.goto(BASE + path)
@@ -1271,7 +1226,6 @@ def pick_subtitle_default(page: Page, option: str) -> None:
     page.get_by_role("option", name=option, exact=True).click()
 
 
-# frontend.md:135
 def video_subtitles_follow_the_browser_default(page: Page) -> str:
     if not MANIFEST["media"]:
         return "SKIPPED: no ffmpeg made the media"
@@ -1320,7 +1274,6 @@ def answer_failure_as_retryable(route: Route) -> None:
     route.fulfill(response=response, body=json.dumps(jobs))
 
 
-# frontend.md:138
 def unplayable_video_shows_why_in_the_player_place(page: Page) -> str:
     failed_id = MANIFEST["gone_video_id"]
     page.route(
@@ -1387,7 +1340,6 @@ def unplayable_video_shows_why_in_the_player_place(page: Page) -> str:
     return "failed: reason, time, log, Retry, Dismiss; staged: Move now, then the player"
 
 
-# frontend.md:139
 def video_delete_confirms_and_goes_back(page: Page) -> str:
     for vid, has in (
         ("e2eVideo002", 1),
@@ -1438,7 +1390,6 @@ video_delete_confirms_and_goes_back.expected_api_errors = {
 }
 
 
-# frontend.md:140
 def chrome_plays_the_mkv_and_seeks(page: Page) -> str:
     if not MANIFEST["media"]:
         return "SKIPPED: no ffmpeg made the media"
@@ -1462,61 +1413,61 @@ def chrome_plays_the_mkv_and_seeks(page: Page) -> str:
     return f"seeked to {at:.2f} s; a browser without mkv gets the note"
 
 
-CHECKS: list[tuple[str, Callable[[Page], str]]] = [
-    ("frontend.md:8", sidebar_lists_pages_then_tracked_channels_by_name),
-    ("frontend.md:14", live_recording_now_shows_progress_without_percent),
-    ("frontend.md:14", live_recording_now_refetches_every_3_s_while_recording),
-    ("frontend.md:14", live_recording_now_refetches_every_15_s_while_idle),
-    ("frontend.md:15", live_scheduled_lists_live_now_first_then_by_start),
-    ("frontend.md:17", every_time_is_local_short_with_seconds_on_hover),
-    ("frontend.md:18", job_state_shows_attempt_count_past_one),
-    ("frontend.md:20", every_profile_shows_its_account),
-    ("frontend.md:22", settings_links_re_encoding_after_download_limits),
-    ("frontend.md:23", settings_memberships_table_per_channel_and_profile),
-    ("frontend.md:24", header_pause_switch_confirms_pause_and_resumes_at_once),
-    ("frontend.md:25", header_shows_youtube_and_profile_blocks),
-    ("frontend.md:26", user_menu_holds_only_log_out),
-    ("frontend.md:27", create_form_opens_in_a_large_centred_modal),
-    ("frontend.md:28", youtube_links_open_a_new_tab_without_opener),
+CHECKS: list[Callable[[Page], str]] = [
+    sidebar_lists_pages_then_tracked_channels_by_name,
+    live_recording_now_shows_progress_without_percent,
+    live_recording_now_refetches_every_3_s_while_recording,
+    live_recording_now_refetches_every_15_s_while_idle,
+    live_scheduled_lists_live_now_first_then_by_start,
+    every_time_is_local_short_with_seconds_on_hover,
+    job_state_shows_attempt_count_past_one,
+    every_profile_shows_its_account,
+    settings_links_re_encoding_after_download_limits,
+    settings_memberships_table_per_channel_and_profile,
+    header_pause_switch_confirms_pause_and_resumes_at_once,
+    header_shows_youtube_and_profile_blocks,
+    user_menu_holds_only_log_out,
+    create_form_opens_in_a_large_centred_modal,
+    youtube_links_open_a_new_tab_without_opener,
     # Before the encode check, which dismisses one of the attention items.
-    ("frontend.md:41", home_attention_lines_link_to_their_pages),
-    ("frontend.md:43", home_attention_shows_ten_then_more_and_hides_when_empty),
-    ("frontend.md:32", home_sources_waiting_lists_sources_without_a_channel),
-    ("frontend.md:44", home_recording_line_shows_while_a_live_records),
-    ("frontend.md:47", home_downloads_view_all_opens_downloads),
-    ("frontend.md:48", home_downloads_refetch_every_3_s_while_running),
-    ("frontend.md:48", home_downloads_refetch_every_15_s_while_idle),
-    ("frontend.md:51", home_breakdown_rows_open_channel_and_type),
-    ("frontend.md:57", downloads_lists_page_ten_jobs_with_channel_column),
-    ("frontend.md:58", downloads_tables_line_up_and_channel_truncates),
-    ("frontend.md:63", downloads_page_refetches_every_3_s_while_running),
-    ("frontend.md:63", downloads_page_refetches_every_15_s_while_idle),
-    ("frontend.md:71", encode_rows_carry_their_actions_and_open_a_failure),
-    ("frontend.md:79", add_channel_choose_step_offers_other_channels_and_keep_all),
-    ("frontend.md:80", add_channel_words_step_previews_titles_and_flags),
-    ("frontend.md:88", channel_header_shows_identity_stats_and_badges),
-    ("frontend.md:90", channel_tabs_page_thirty_and_reset_on_change),
-    ("frontend.md:92", channel_downloads_tab_holds_settings_and_jobs),
-    ("frontend.md:93", channel_avatar_loads_from_youtube_else_first_letter),
-    ("frontend.md:94", channel_word_flags_save_on_change),
-    ("frontend.md:95", channel_download_settings_save_with_the_button),
-    ("frontend.md:96", channel_membership_list_is_read_only),
-    ("frontend.md:97", channel_sections_start_folded_and_share_open_state),
-    ("frontend.md:98", channel_other_channels_checkbox_mixed_sets_every_source),
-    ("frontend.md:99", channel_other_channels_holds_the_first_playlist_choice),
-    ("frontend.md:100", channel_other_channels_hint_sits_under_the_checkbox),
-    ("frontend.md:101", channel_downloads_lists_running_queued_and_finished),
-    ("frontend.md:102", channel_downloads_refetch_every_3_s_while_running),
-    ("frontend.md:102", channel_downloads_refetch_every_15_s_while_idle),
-    ("frontend.md:103", download_without_progress_shows_no_percent),
-    ("frontend.md:135", video_subtitles_follow_the_browser_default),
-    ("frontend.md:138", unplayable_video_shows_why_in_the_player_place),
-    ("frontend.md:139", video_delete_confirms_and_goes_back),
-    ("frontend.md:140", chrome_plays_the_mkv_and_seeks),
+    home_attention_lines_link_to_their_pages,
+    home_attention_shows_ten_then_more_and_hides_when_empty,
+    home_sources_waiting_lists_sources_without_a_channel,
+    home_recording_line_shows_while_a_live_records,
+    home_downloads_view_all_opens_downloads,
+    home_downloads_refetch_every_3_s_while_running,
+    home_downloads_refetch_every_15_s_while_idle,
+    home_breakdown_rows_open_channel_and_type,
+    downloads_lists_page_ten_jobs_with_channel_column,
+    downloads_tables_line_up_and_channel_truncates,
+    downloads_page_refetches_every_3_s_while_running,
+    downloads_page_refetches_every_15_s_while_idle,
+    encode_rows_carry_their_actions_and_open_a_failure,
+    add_channel_choose_step_offers_other_channels_and_keep_all,
+    add_channel_words_step_previews_titles_and_flags,
+    channel_header_shows_identity_stats_and_badges,
+    channel_tabs_page_thirty_and_reset_on_change,
+    channel_downloads_tab_holds_settings_and_jobs,
+    channel_avatar_loads_from_youtube_else_first_letter,
+    channel_word_flags_save_on_change,
+    channel_download_settings_save_with_the_button,
+    channel_membership_list_is_read_only,
+    channel_sections_start_folded_and_share_open_state,
+    channel_other_channels_checkbox_mixed_sets_every_source,
+    channel_other_channels_holds_the_first_playlist_choice,
+    channel_other_channels_hint_sits_under_the_checkbox,
+    channel_downloads_lists_running_queued_and_finished,
+    channel_downloads_refetch_every_3_s_while_running,
+    channel_downloads_refetch_every_15_s_while_idle,
+    download_without_progress_shows_no_percent,
+    video_subtitles_follow_the_browser_default,
+    unplayable_video_shows_why_in_the_player_place,
+    video_delete_confirms_and_goes_back,
+    chrome_plays_the_mkv_and_seeks,
 ]
 
 
-def run(browser, rule: str, check: Callable[[Page], str]) -> bool:
+def run(browser, check: Callable[[Page], str]) -> bool:
     problems: list[str] = []
     expected = getattr(check, "expected_api_errors", set())
     context = browser.new_context(base_url=BASE, timezone_id=ZONE)
@@ -1566,7 +1517,7 @@ def run(browser, rule: str, check: Callable[[Page], str]) -> bool:
     finally:
         context.close()
     status = "FAIL" if problems else "PASS"
-    print(f"{status} {rule} {check.__name__}: {detail}", flush=True)
+    print(f"{status} {check.__name__}: {detail}", flush=True)
     for p in problems:
         print(f"    {p}", flush=True)
     return not problems
@@ -1574,10 +1525,10 @@ def run(browser, rule: str, check: Callable[[Page], str]) -> bool:
 
 def main() -> int:
     only = set(sys.argv[3:])
-    checks = [(r, c) for r, c in CHECKS if not only or c.__name__ in only]
+    checks = [c for c in CHECKS if not only or c.__name__ in only]
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
-        results = [run(browser, rule, check) for rule, check in checks]
+        results = [run(browser, check) for check in checks]
         browser.close()
     print(f"{sum(results)}/{len(results)} rule checks passed", flush=True)
     return 0 if all(results) else 1
