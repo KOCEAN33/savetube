@@ -32,13 +32,16 @@ class EncodeSettingsIn(BaseModel):
     enabled: bool
     tune: Literal["hq", "uhq"]
     cq: int = Field(ge=1, le=63)
-    # None as on `EncodeSettings.fps_cap`.
-    fps_cap: Positive | None
-    still_fps_cap: Positive | None
-    # None applies fps_cap without measuring the motion.
-    motion_threshold: Positive | None
+    fps_cap: Positive | None = Field(description="Null keeps the source's frame rate.")
+    still_fps_cap: Positive | None = Field(description="The cap for a title `still_words` matches.")
+    motion_threshold: Positive | None = Field(
+        description="Another title keeps a rate above `fps_cap` when its motion score "
+        "reaches this. Null applies `fps_cap` without measuring the motion."
+    )
     still_words: WordList
-    still_exclude_words: WordList
+    still_exclude_words: WordList = Field(
+        description="A title with one of these never counts as still."
+    )
 
 
 _LOGGED = frozenset(
@@ -71,16 +74,18 @@ class EncodeJobOut(_Out):
     id: int
     video_id: str
     title: str
-    state: str
+    state: EncodeState
     profile: str
     source_size: int
-    result_size: int | None
+    result_size: int | None = Field(description="Null until the encoder's result passes the check.")
     reason: Redacted | None
     log_tail: Redacted | None
     created_at: datetime
     finished_at: datetime | None
-    # A failed job the user dismissed (POST /api/attention/dismiss).
-    dismissed: bool
+    dismissed: bool = Field(
+        description="A failed job the user dismissed through POST /api/attention/dismiss. "
+        "It lists as finished."
+    )
 
 
 class EncodeJobPage(_Out):
@@ -89,25 +94,25 @@ class EncodeJobPage(_Out):
 
 
 class EncodeSummary(_Out):
-    # source_size - result_size over succeeded jobs with a result size, and
-    # the source_size of those jobs.
-    saved_bytes: int
-    source_bytes: int
-    # The part of saved_bytes whose original still waits in `.originals/`.
-    held_bytes: int
+    saved_bytes: int = Field(
+        description="source_size - result_size over succeeded jobs with a result size."
+    )
+    source_bytes: int = Field(description="The source_size of the jobs `saved_bytes` counts.")
+    held_bytes: int = Field(
+        description="The part of `saved_bytes` whose original still waits in `.originals/`."
+    )
     succeeded: int
     # savetube.attention.encode_failed.
     failed: int
-    # Queued and claimed.
-    open: int
+    open: int = Field(description="Queued and claimed.")
 
 
 class EncodeOut(EncodeSettingsIn):
     summary: EncodeSummary
-    # Queued and claimed jobs and the failed ones a user acts on, oldest first.
-    waiting: EncodeJobPage
-    # The other jobs, newest first.
-    finished: EncodeJobPage
+    waiting: EncodeJobPage = Field(
+        description="Queued and claimed jobs and the failed ones a user acts on, oldest first."
+    )
+    finished: EncodeJobPage = Field(description="The other jobs, newest first.")
 
 
 def _dismissed() -> ColumnElement[bool]:

@@ -12,7 +12,7 @@ import httpx2
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from starlette.middleware.sessions import SessionMiddleware
 
 from savetube.config import Settings
@@ -33,6 +33,9 @@ log = logging.getLogger(__name__)
 
 
 class User(BaseModel):
+    # GET /api/me answers with it, so its response schema marks the defaults required.
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     sub: str
     name: str | None = None
     email: str | None = None

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, time
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -97,14 +97,16 @@ class DownloadSettingsIn(BaseModel):
     rate_limit_bytes: Annotated[int | None, Field(gt=0)] = None
     window_start: _HHMM | None = None
     window_end: _HHMM | None = None
-    # Off as on `DownloadSettings.window_enabled`. Required: a default would
-    # turn the window off for a client that sends only the times.
-    window_enabled: bool
-    # The cap `DownloadSettings.daily_limit` stores. Null for no cap.
-    daily_limit: Annotated[int | None, Field(ge=1)] = None
-    # A present cookie profile's name. Null runs polls, live probes and
-    # non-members downloads cookie-free.
-    cookie_profile: str | None = None
+    # Required: a default would turn the window off for a client that sends only the times.
+    window_enabled: bool = Field(description="Off keeps the times and ignores them.")
+    daily_limit: Annotated[int | None, Field(ge=1)] = Field(
+        default=None, description="Archive downloads per Asia/Seoul day. Null for no cap."
+    )
+    cookie_profile: str | None = Field(
+        default=None,
+        description="A present cookie profile's name, used by every poll, live probe and "
+        "non-members download. Null runs them cookie-free.",
+    )
 
     @model_validator(mode="after")
     def _window(self) -> DownloadSettingsIn:
@@ -118,14 +120,25 @@ class DownloadSettingsIn(BaseModel):
 
 
 class DownloadSettingsOut(DownloadSettingsIn):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     timezone: str
-    # Set by a YouTube block, read-only here (savetube.jobs).
-    blocked_until: datetime | None = None
+    # Set by savetube.jobs.
+    blocked_until: datetime | None = Field(
+        default=None,
+        description="The pause after a YouTube block. Read-only, and past once it ends.",
+    )
     block_count: int = 0
-    # Set through PUT /api/download-settings/paused only.
-    paused: bool = False
-    # Archive downloads succeeded today in Asia/Seoul, plus running ones.
-    downloaded_today: int = 0
+    paused: bool = Field(
+        default=False,
+        description="The user's pause of archive downloads. "
+        "Set through PUT /api/download-settings/paused only.",
+    )
+    downloaded_today: int = Field(
+        default=0,
+        description="Archive downloads succeeded today in Asia/Seoul, plus running ones. "
+        "Read-only.",
+    )
 
 
 class PausedIn(BaseModel):
@@ -218,12 +231,17 @@ async def pause_downloads(session: Session, body: PausedIn) -> DownloadSettingsO
 
 
 class CookieProfileOut(_Out):
+    """A cookie file in SAVETUBE_COOKIES_DIR, by name. The API never sends its content."""
+
     name: str
-    # The account the file signs in, null until a read succeeds.
-    account_name: str | None
+    account_name: str | None = Field(
+        description="The YouTube account the file signs in. Null until a read succeeds."
+    )
     account_handle: str | None
-    # The end of the pause after googlevideo refused the profile, null when none holds.
-    blocked_until: datetime | None
+    blocked_until: datetime | None = Field(
+        description="The end of the pause after googlevideo refused the profile. "
+        "Null when none holds."
+    )
 
 
 @router.get("/cookie-profiles")

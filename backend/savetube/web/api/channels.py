@@ -42,26 +42,42 @@ class ChannelOut(_Out):
     dir_name: str
     include_words: list[str]
     exclude_words: list[str]
-    date_after: date | None
-    format: str
+    date_after: date | None = Field(
+        description="Null: no cutoff. Compared with YouTube's approximate upload date."
+    )
+    format: str = Field(description="A yt-dlp format selector.")
     watch_lives: bool
-    members_all: bool
-    playlists_pass: bool
-    keep_all: bool
-    avatar_url: str | None
+    members_all: bool = Field(
+        description="Members-only videos skip the title words. "
+        "A confirmed member profile is still needed."
+    )
+    playlists_pass: bool = Field(
+        description="A playlist source of the channel keeps every entry the exclude words allow."
+    )
+    keep_all: bool = Field(
+        description="Every source of the channel skips the title words. "
+        "The other checks still apply."
+    )
+    avatar_url: str | None = Field(
+        description="The profile picture YouTube serves. Null until a scan or a tab poll finds it."
+    )
     video_count: int
     bytes: int
-    # False for a channel known only as the uploader of a video a source lists.
-    tracked: bool
-    # Each cookie profile's last membership check, by profile name.
-    memberships: list[MembershipOut] = []
+    tracked: bool = Field(
+        description="False for a channel known only as the uploader of a video a source lists."
+    )
+    memberships: list[MembershipOut] = Field(
+        default=[], description="Each cookie profile's last membership check, by profile name."
+    )
 
 
 class ChannelPatch(BaseModel):
     include_words: WordList | None = None
     exclude_words: WordList | None = None
-    # Null clears the cutoff, so only an omitted field leaves it alone.
-    date_after: date | None = None
+    date_after: date | None = Field(
+        default=None,
+        description="Null clears the cutoff, so only an omitted field leaves it alone.",
+    )
     format: Annotated[str | None, Field(min_length=1)] = None
     watch_lives: bool | None = None
     members_all: bool | None = None
@@ -172,18 +188,23 @@ class PlaylistPick(BaseModel):
 
 
 class ChannelIn(WordsIn):
-    # The scan's `url`, `channel_id`, `handle` and `name`.
+    """`url`, `channel_id`, `handle` and `name` come from the channel scan."""
+
     url: str
     channel_id: Annotated[str, Field(min_length=1, max_length=64)]
     handle: str | None = None
     name: Annotated[str, Field(min_length=1)]
     avatar_url: str | None = None
     tabs: list[Literal[Tab.VIDEOS, Tab.SHORTS, Tab.STREAMS]] = []
-    # Track all: one `playlists` source. Otherwise one source per picked playlist.
-    all_playlists: bool = False
+    all_playlists: bool = Field(
+        default=False,
+        description="Track all: one `playlists` source. Otherwise one source per picked playlist.",
+    )
     playlists: list[PlaylistPick] = []
-    # Applies to the playlist sources only. A tab keeps what its channel tab lists.
-    other_channels: bool = True
+    other_channels: bool = Field(
+        default=True,
+        description="Applies to the playlist sources only. A tab keeps what its channel tab lists.",
+    )
     watch_lives: bool = False
     members_all: bool = False
     playlists_pass: bool = False

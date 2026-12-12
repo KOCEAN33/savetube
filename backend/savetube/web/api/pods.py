@@ -2,8 +2,10 @@
 
 import os
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Request
+from pydantic import Field
 
 from savetube import k8s
 from savetube.web.api.schemas import _Out
@@ -15,18 +17,22 @@ class RecorderOut(_Out):
     job_id: int
     video_id: str | None
     name: str
-    # succeeded, failed, running (a pod is active), or pending.
-    status: str
-    # The newest pod's phase. Null before the pod exists or after the TTL removed it.
-    pod_phase: str | None
-    # Failed pods, one per retry.
-    restarts: int
+    status: Literal["succeeded", "failed", "running", "pending"] = Field(
+        description="`running` while a pod is active."
+    )
+    pod_phase: str | None = Field(
+        description="The newest pod's phase. "
+        "Null before the pod exists or after the TTL removed it."
+    )
+    restarts: int = Field(description="Failed pods, one per retry.")
     started_at: datetime | None
 
 
 class PodsOut(_Out):
-    # False outside a cluster, where no Kubernetes API answers.
-    available: bool
+    available: bool = Field(
+        description="False outside a cluster, where no Kubernetes API answers "
+        "and the list is empty."
+    )
     recorders: list[RecorderOut]
 
 

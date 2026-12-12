@@ -103,25 +103,29 @@ class ScanPlaylist(_Out):
 
 class ScanMembership(_Out):
     profile: str
-    # Members-only entries the profile's listing showed, null when it failed.
-    members_only: int | None
-    # The stored membership result, null without one.
-    is_member: bool | None
+    members_only: int | None = Field(
+        description="Members-only entries the profile's listing showed. Null when it failed."
+    )
+    is_member: bool | None = Field(description="The stored membership result. Null without one.")
 
 
 class ChannelScan(_Out):
-    url: str
+    url: str = Field(description="The channel URL without a tab.")
     channel_id: str
     handle: str | None
     name: str
     avatar_url: str | None
-    # Keyed by tab. Null for a tab the channel lacks.
-    tabs: dict[str, list[ScanEntry] | None]
+    tabs: dict[str, list[ScanEntry] | None] = Field(
+        description="The first page of each video tab, keyed by tab. "
+        "Null for a tab the channel lacks."
+    )
     playlists: list[ScanPlaylist]
-    # One per cookie profile the scan listed with, by name.
-    memberships: list[ScanMembership]
-    # Words that recur in the scanned titles, best first.
-    suggestions: list[WordCount]
+    memberships: list[ScanMembership] = Field(
+        description="One per cookie profile the scan listed with, by name."
+    )
+    suggestions: list[WordCount] = Field(
+        description="Words that recur in the scanned titles, best first."
+    )
 
 
 @router.post("/channel-scan")

@@ -36,21 +36,33 @@ class VideoOut(_Out):
     size_bytes: int | None
     state: str
     completed_at: datetime | None
-    # The integrity checks the stored download passed: size, probe, packets.
-    verified_at: datetime | None
-    verified_checks: list[str] | None
+    verified_at: datetime | None = Field(
+        description="When the stored download passed the integrity checks `verified_checks` names."
+    )
+    verified_checks: list[str] | None = Field(
+        description="The integrity checks the stored download passed: size, probe, packets."
+    )
     format_id: str | None
-    # The stored streams, named like the format watch: "AV1", "Opus".
-    video_codec: str | None
-    audio_codec: str | None
+    video_codec: str | None = Field(
+        description='The stored video stream, named like the format watch, such as "AV1".'
+    )
+    audio_codec: str | None = Field(
+        description='The stored audio stream, named like the format watch, such as "Opus".'
+    )
     video_width: int | None
     video_height: int | None
     video_fps: float | None
-    video_kbps: float | None
-    premium: bool | None
-    # Where the stored video stream came from: a live recording, savetube's
-    # re-encode, or null for a YouTube download.
-    origin: Literal["recorded", "encoded"] | None = Field(validation_alias="video_protocol")
+    video_kbps: float | None = Field(
+        description="The measured size over the duration, else vbr, else the video stream's tbr."
+    )
+    premium: bool | None = Field(
+        description="YouTube Premium's higher-bitrate format, such as itag 616."
+    )
+    origin: Literal["recorded", "encoded"] | None = Field(
+        validation_alias="video_protocol",
+        description="Where the stored video stream came from: a live recording, savetube's "
+        "re-encode, or null for a YouTube download.",
+    )
 
     @field_validator("origin", mode="before")
     @classmethod
@@ -84,12 +96,16 @@ def _codec_is(
 
 
 class VideoDetail(VideoOut):
-    info: dict[str, Any] | None
+    info: dict[str, Any] | None = Field(
+        description="yt-dlp's info, null until a download completes."
+    )
 
 
 class SubtitleOut(BaseModel):
+    """A stored `<video id>.<lang>.vtt`."""
+
     lang: str
-    label: str
+    label: str = Field(description="yt-dlp's track name, else the language code.")
 
 
 class VideoPage(_Out):

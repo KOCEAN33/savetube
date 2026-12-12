@@ -1,14 +1,15 @@
 import logging
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from pydantic import Field, TypeAdapter, WithJsonSchema
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from savetube.attention import JOB_FAILED, Kind, dismissed_job, open_failure, resolved_failure
-from savetube.db.models import Channel, Job, JobKind, JobState, Video, VideoState
+from savetube.db.models import Channel, Job, JobKind, JobState, MissReason, Video, VideoState
 from savetube.joblog import (
     BLOCKED_LOG,
     CHALLENGE_LOG,
@@ -57,40 +58,73 @@ def job_reason(log_tail: str | None) -> str | None:
     return line if len(line) <= _REASON_CHARS else line[: _REASON_CHARS - 3] + "..."
 
 
+class JobProgress(TypedDict):
+    format: str | None
+    pct: Annotated[float | None, Field(description="Null without a total.")]
+    done: Annotated[int | None, Field(description="Bytes.")]
+    total: Annotated[float | None, Field(description="Bytes, or yt-dlp's estimate.")]
+    speed: Annotated[float | None, Field(description="Bytes per second.")]
+    eta: Annotated[float | None, Field(description="Seconds.")]
+
+
+class JobStep(TypedDict):
+    step: Literal["merging", "verifying", "audio"]
+
+
+# The schema only: the job runners own the stored dict, so a response passes it
+# through unchecked.
+_PROGRESS_SCHEMA = {
+    "anyOf": [
+        TypeAdapter(JobProgress).json_schema(),
+        TypeAdapter(JobStep).json_schema(),
+        {"type": "null"},
+    ]
+}
+
+
 class JobOut(_Out):
     id: int
     kind: JobKind
     state: JobState
     video_id: str | None
-    # As on `Job.format_id`.
-    format_id: str | None
-    # The video's title and its uploader channel, null for a job without a video.
-    title: str | None
-    channel_id: str | None
+    format_id: str | None = Field(
+        description='The format ids a replace job downloads, "+"-joined. Null for other kinds.'
+    )
+    title: str | None = Field(description="The video's title. Null for a job without a video.")
+    channel_id: str | None = Field(
+        description="The video's uploader channel. Null for a job without a video."
+    )
     channel_name: str | None
-    # The run's error or interruption text, and one plain line made from it.
-    log_tail: Redacted | None
-    reason: Redacted | None
+    log_tail: Redacted | None = Field(description="The run's error or interruption text.")
+    reason: Redacted | None = Field(description="One plain line made from `log_tail`.")
     attempts: int
-    miss_reason: str | None
+    miss_reason: MissReason | None
     scheduled_at: datetime | None
-    deferred_until: datetime | None
-    # A running download's current stream, written every few seconds:
-    # {format, pct, done, total, speed, eta}. pct is null without a total.
-    # After the last byte, {step}: merging, verifying, or audio.
-    progress: dict[str, Any] | None
+    deferred_until: datetime | None = Field(
+        description="A queued archive job waiting for the download window or a free slot."
+    )
+    progress: Annotated[dict[str, Any] | None, WithJsonSchema(_PROGRESS_SCHEMA)] = Field(
+        description="A running download's current stream, written every few seconds, "
+        "or the step after its last byte."
+    )
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
-    # A failed archive or replace job POST /api/jobs/{id}/retry queues again.
-    retryable: bool
-    # The video's state, `gone` once YouTube no longer serves it.
-    video_state: VideoState | None
-    # open_failure: POST /api/attention/dismiss takes it off every list, under
-    # `dismiss_kind` with the job id as its key.
-    dismissable: bool
+    retryable: bool = Field(
+        description="A failed archive or replace job POST /api/jobs/{id}/retry queues again."
+    )
+    video_state: VideoState | None = Field(
+        description="The video's state, `gone` once YouTube no longer serves it."
+    )
+    # savetube.attention.open_failure.
+    dismissable: bool = Field(
+        description="A failure Needs attention lists: nothing fixed it and no one dismissed it. "
+        "POST /api/attention/dismiss takes it off every list."
+    )
     dismissed: bool
-    dismiss_kind: Kind
+    dismiss_kind: Kind = Field(
+        description="The kind its dismissal takes, with the job id as the key."
+    )
 
 
 def _retryable() -> ColumnElement[bool]:

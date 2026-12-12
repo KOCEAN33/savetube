@@ -43,16 +43,16 @@ _ERROR_CHARS = 120
 
 class AttentionOut(BaseModel):
     kind: Kind
-    # A job id for a job item, the video id for `held`, the source id for
-    # `source_failing`, the profile name for `cookie_signed_out`.
-    key: str
+    key: str = Field(
+        description="A job id for a job item, the video id for `held`, the source id for "
+        "`source_failing`, the profile name for `cookie_signed_out`."
+    )
     video_id: str | None
     channel_id: str | None
     title: str
     channel_name: str | None
     detail: Redacted | None
-    # The full text behind a shortened `detail`.
-    log_tail: Redacted | None
+    log_tail: Redacted | None = Field(description="The full text behind a shortened `detail`.")
     at: datetime | None
     dismissable: bool
 

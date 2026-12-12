@@ -45,27 +45,33 @@ class FormatRow(BaseModel):
     width: int | None
     height: int | None
     fps: float | None
-    # kbps: tbr for video, abr for audio. A stored row with its exact size and
-    # the stored duration gets the measured rate.
-    bitrate: float | None
-    # The exact size, else yt-dlp's estimate. A stored stream without either
-    # gets bitrate × stored duration, null without those.
-    size: int | None
-    # `size` is that bitrate × duration estimate.
-    size_estimated: bool
-    # A row of `stored`: a stored stream without its own row in `formats`.
-    stored: bool
-    # On a `stored` row: the stream is no YouTube `https` format, such as a
-    # live recording's DASH stream. A VOD with that id is another encode.
-    recorded: bool
-    # On a `stored` row: the stream is savetube's re-encode, not a recording.
-    encoded: bool
-    # On a `formats` row: the stored stream is this YouTube format, so it has
-    # no `stored` row. Picking it keeps the stored stream.
-    is_stored: bool
-    # The pick of its kind when it ranks above the stored stream, else the
-    # stored stream of that kind.
-    recommended: bool
+    bitrate: float | None = Field(
+        description="kbps: tbr for video, abr for audio. A stored row with its exact size and "
+        "the stored duration gets the measured rate."
+    )
+    size: int | None = Field(
+        description="The exact size, else yt-dlp's estimate. A stored stream without either "
+        "gets bitrate × stored duration, null without those."
+    )
+    size_estimated: bool = Field(description="`size` is that bitrate × duration estimate.")
+    stored: bool = Field(
+        description="A row of `stored`: a stored stream without its own row in `formats`."
+    )
+    recorded: bool = Field(
+        description="On a `stored` row: the stream is no YouTube `https` format, such as a "
+        "live recording's DASH stream. A VOD with that id is another encode."
+    )
+    encoded: bool = Field(
+        description="On a `stored` row: the stream is savetube's re-encode, not a recording."
+    )
+    is_stored: bool = Field(
+        description="On a `formats` row: the stored stream is this YouTube format, so it has "
+        "no `stored` row. Picking it keeps the stored stream."
+    )
+    recommended: bool = Field(
+        description="The pick of its kind when it ranks above the stored stream, else the "
+        "stored stream of that kind."
+    )
     reason: Redacted | None
 
 
@@ -73,54 +79,62 @@ class ReplaceOut(BaseModel):
     id: int
     state: JobState
     format_id: str | None
-    # A user's pick. A queued automatic replace gives way to a pick.
-    manual: bool
+    manual: bool = Field(
+        description="A user's pick. A queued automatic replace gives way to a pick."
+    )
     reason: Redacted | None
     created_at: datetime
     finished_at: datetime | None
-    # A failed job the user dismissed (POST /api/attention/dismiss, `replace_failed`).
-    dismissed: bool
+    dismissed: bool = Field(
+        description="A failed job the user dismissed through POST /api/attention/dismiss, "
+        "as `replace_failed`."
+    )
 
 
-class EncodeOut(BaseModel):
+class StreamEncodeOut(BaseModel):
     profile: str
-    # The whole files, before and after.
-    source_size: int
-    result_size: int | None
+    source_size: int = Field(description="The whole file before the re-encode.")
+    result_size: int | None = Field(description="The whole file after the re-encode.")
 
 
 class FormatWatchOut(BaseModel):
-    # Null for a row a user's probe made: no automatic watch.
-    started_at: datetime | None
+    started_at: datetime | None = Field(
+        description="Null for a row a user's probe made: no automatic watch."
+    )
     ends_at: datetime | None
     ended_at: datetime | None
     checked_at: datetime | None
     probe_error: Redacted | None
-    # A pick by hand ended the automatic replaces.
-    manual: bool
-    # The VOD and the stored file differ by more than formats.HOLD_SECONDS,
-    # so no replace starts without a confirm.
-    held: bool
+    manual: bool = Field(description="A pick by hand ended the automatic replaces.")
+    # The threshold is formats.HOLD_SECONDS.
+    held: bool = Field(
+        description="The VOD and the stored file differ by more than the hold threshold, "
+        "so no replace starts without a confirm."
+    )
     vod_duration: float | None
     stored_duration: float | None
-    # VOD minus stored, in seconds.
-    duration_diff: float | None
-    # A replaced file waits aside until the watch ends or `original_until`.
-    original_kept: bool
-    original_until: datetime | None
+    duration_diff: float | None = Field(description="VOD minus stored, in seconds.")
+    original_kept: bool = Field(
+        description="A replaced file waits aside until the watch ends or `original_until`."
+    )
+    original_until: datetime | None = Field(
+        description="When the original of a swap outside an open watch is deleted."
+    )
     stored: list[FormatRow]
     formats: list[FormatRow]
-    # The latest replace job.
-    replace: ReplaceOut | None
-    # The re-encode the stored video stream came from.
-    encode: EncodeOut | None
+    replace: ReplaceOut | None = Field(description="The latest replace job.")
+    encode: StreamEncodeOut | None = Field(
+        description="The re-encode the stored video stream came from."
+    )
 
 
 class PickIn(BaseModel):
-    # Counted formats of the last probe, at most one per kind.
-    format_ids: list[str] = Field(min_length=1, max_length=2)
-    # Required for a held video.
-    confirm: bool = False
+    format_ids: list[str] = Field(
+        min_length=1,
+        max_length=2,
+        description="Counted formats of the last probe, at most one per kind.",
+    )
+    confirm: bool = Field(default=False, description="Required for a held video.")
 
 
 def _row(
@@ -264,7 +278,7 @@ async def _out(session: AsyncSession, watch: FormatWatch, video: Video) -> Forma
         ),
         encode=None
         if encode is None
-        else EncodeOut(
+        else StreamEncodeOut(
             profile=encode.profile,
             source_size=encode.source_size,
             result_size=encode.result_size,

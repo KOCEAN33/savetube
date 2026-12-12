@@ -6,6 +6,7 @@ while read -r _ _ remote_ref _; do
   [ "$remote_ref" = refs/heads/main ] || continue
   make lint lint-comments || exit 1
   env -u SAVETUBE_TEST_DATABASE_URL uv run --project backend pytest -q backend/tests || exit 1
-  cd frontend && pnpm install --frozen-lockfile --prefer-offline && pnpm run lint && pnpm run build
+  pnpm --dir frontend install --frozen-lockfile --prefer-offline && make api-types-check || exit 1
+  cd frontend && pnpm run lint && pnpm run build
   exit
 done

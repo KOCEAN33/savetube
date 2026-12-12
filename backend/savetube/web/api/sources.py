@@ -32,15 +32,16 @@ async def sources(session: Session) -> list[SourceOut]:
 
 class SourceIn(BaseModel):
     url: str
-    # For a bare channel URL: one source per tab.
-    tabs: list[Tab] = []
+    tabs: list[Tab] = Field(default=[], description="For a bare channel URL: one source per tab.")
     poll_interval_minutes: Annotated[int, Field(ge=10, le=7 * 24 * 60)] = 360
     enabled: bool = True
     include_words: WordList = []
     exclude_words: WordList = []
     other_channels: bool = False
-    # Off: polls list without downloading, so words can be set against the preview.
-    archiving: bool = False
+    archiving: bool = Field(
+        default=False,
+        description="Off: polls list without downloading, so words can be set against the preview.",
+    )
 
 
 _LOGGED = frozenset(
