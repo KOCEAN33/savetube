@@ -9,7 +9,7 @@ Work not scheduled yet. An item leaves when it is built or rejected.
 ## Needs the user
 
 - Format watch video pick: the codec rule ranks AV1 `399` above the premium VP9 `616`, which has a higher bitrate. A live stored as `616` would be replaced by `399`. Whether `616` wins needs the user's call.
-- Log format: the user wants to review it. Logs are logfmt (ARCHITECTURE.md, Cross-cutting concerns). A switch to JSON changes that line, `backend/savetube/logs.py`, and any Loki query that uses `| logfmt`.
+- Log format: the user wants to review it. Logs are logfmt (`docs/architecture.md`, Cross-cutting concerns). A switch to JSON changes that line, `backend/savetube/logs.py`, and any Loki query that uses `| logfmt`.
 - Quality tiers. The user wants 1080p as the default, AV1 first, and the highest resolution only for 3D lives and concert-style "LIVE" events, not for every past stream. This changes requirement 1 in `README.md`. Two code paths pick by resolution first: `FORMAT_SORT` in `ytdl.py` (a default tier would use `res:1080`) and `pick_video` in `formats.py`, which only counts formats at least as tall as the stored one, so the watch never swaps a 1440p file for a 1080p AV1. The default tier needs the watch to treat a stored file above 1080p as replaceable, which re-downloads the few WQHD singing streams. How a video joins the max tier is open: title words like the include words, a per-video switch, or both. The user wants to study real titles first. Recordings keep yt-dlp's order.
 
 ## Bugs and gaps

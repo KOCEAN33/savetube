@@ -2,7 +2,7 @@
 
 Self-hosted YouTube archiver. It backs up chosen channels and playlists, records lives from their first second, and shows the archive and its statistics in one web UI. Built on yt-dlp.
 
-How the parts fit: ARCHITECTURE.md. Decisions: `docs/adr/`.
+How the parts fit: `docs/architecture.md`. Decisions: `docs/adr/`.
 
 ## Requirements
 

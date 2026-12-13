@@ -7,4 +7,4 @@ A recording runs for hours, and an unarchived live is gone once it ends. A recor
 ## Consequences
 
 - The scheduler needs RBAC to read the CronJob and to create and list Jobs in its namespace, and the platform's job-guard admission policy must admit those Jobs (docs/traps.md).
-- The recorder works without the database (ARCHITECTURE.md, invariants), so a database outage costs no live.
+- The recorder works without the database (`docs/architecture.md`, invariants), so a database outage costs no live.
