@@ -1,8 +1,18 @@
-# The cluster's shape on one machine (OrbStack or Docker): the image built from
-# this checkout, the database from .env (the shared dev server), the archive in
-# ./archive-dev. `docker compose up --build`.
+# The cluster's shape on one machine: the image built from this checkout, a
+# throwaway Postgres, and the archive. `docker compose up --build`. The
+# database and the archive are named volumes; `docker compose down -v` wipes
+# both. psql: `docker compose exec db psql -U savetube`. Read the archive:
+# `docker compose cp web:/archive .`.
 #
-# SAVETUBE_ENV_FILE points the stack at another env file than .env.
+# The engine may be remote (the docker context `pve`), so nothing here bind
+# mounts a Mac path: a bind source resolves on the engine's host. The database
+# runs beside the app because the engine's VM reaches nothing on the tailnet
+# (proxmox-talos-lab ADR docker-vm).
+#
+# SAVETUBE_ENV_FILE points the stack at another env file than .env. Its
+# SAVETUBE_DATABASE_URL and SAVETUBE_ARCHIVE_ROOT are overridden here.
+
+x-db-url: &db-url postgres://savetube:savetube@db:5432/savetube
 
 x-app: &app
   build: .
@@ -11,12 +21,10 @@ x-app: &app
   read_only: true
   tmpfs: [/tmp]
   volumes:
-    - ./archive-dev:/archive
-    # The DSN's sslrootcert is an absolute host path, so the CA directory sits
-    # at the same path inside the container.
-    - ${HOME}/.postgresql:${HOME}/.postgresql:ro
+    - archive:/archive
   environment:
     SAVETUBE_ARCHIVE_ROOT: /archive
+    SAVETUBE_DATABASE_URL: *db-url
 
 # The chart's livenessProbe: GET /healthz, answered by the process's asyncio
 # loop. The image has no curl, so Python makes the request.
@@ -32,18 +40,44 @@ x-health: &health
   start_period: 15s
 
 services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: savetube
+      POSTGRES_PASSWORD: savetube
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, savetube]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # A new named volume is owned by root; the app runs as 1000.
+  archive-init:
+    <<: *app
+    user: "0:0"
+    entrypoint: [chown, "1000:1000", /archive]
+    command: []
+
   migrate:
     <<: *app
     command: [migrate]
+    depends_on:
+      db:
+        condition: service_healthy
+      archive-init:
+        condition: service_completed_successfully
 
   web:
     <<: *app
     command: [web]
     ports:
       - 127.0.0.1:8000:8000
-    # A merge key replaces the whole map, so the archive root repeats.
+    # A merge key replaces the whole map, so the archive root and the URL repeat.
     environment:
       SAVETUBE_ARCHIVE_ROOT: /archive
+      SAVETUBE_DATABASE_URL: *db-url
       SAVETUBE_SCHEDULER_URL: http://scheduler:8082
     depends_on:
       migrate:
@@ -73,3 +107,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+volumes:
+  archive:
+  db:

@@ -15,12 +15,12 @@ How the parts fit: `docs/architecture.md`. Decisions: `docs/adr/`.
 
 ## Develop
 
-1. `cp .env.sample .env` and fill it in. The database is the shared dev server.
-2. `uv sync --project backend`, then `make check` and `make lint`. `make check` needs `SAVETUBE_TEST_DATABASE_URL` and the `helm` binary.
-3. `make web` serves the API on `127.0.0.1:8000`. `cd frontend && pnpm dev` serves the UI on `127.0.0.1:5173` and proxies `/api` and `/auth` to it.
+1. `cp .env.sample .env` and fill it in. The database is a Postgres container on the docker engine, published on loopback. `make db` starts it, and `make check` and `make web` start it on demand. Its data is a named volume and disposable.
+2. `uv sync --project backend`, then `make check` and `make lint`. `make check` needs the docker engine and the `helm` binary.
+3. `make web` migrates the dev database and serves the API on `127.0.0.1:8000`. `cd frontend && pnpm dev` serves the UI on `127.0.0.1:5173` and proxies `/api` and `/auth` to it.
 4. `git config core.hooksPath .githooks`. Work lands on main directly. The pre-push hook runs the lint and the tests that need no database before a push to main.
 
-`docker compose up --build` runs the image with every role, on OrbStack or Docker, against the database in `.env`.
+`docker compose up --build` runs the image with every role against a throwaway Postgres of its own, on whatever engine the docker context names, remote included. It reads the rest of its settings from `.env`.
 
 ## Deploy
 
