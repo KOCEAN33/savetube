@@ -2,18 +2,56 @@
   "duplicates": [
     {
       "firstFile": {
-        "end": 141,
+        "end": 30,
+        "endLoc": {
+          "column": 17,
+          "line": 30,
+          "position": 671
+        },
+        "name": ".github/workflows/lint.yml",
+        "start": 22,
+        "startLoc": {
+          "column": 6,
+          "line": 22,
+          "position": 404
+        }
+      },
+      "format": "yaml",
+      "fragment": "      - uses: pnpm/action-setup@v6\n        with:\n          package_json_file: frontend/package.json\n      - uses: actions/setup-node@v7\n        with:\n          node-version: 26\n          cache: pnpm\n          cache-dependency-path: frontend/pnpm-lock.yaml\n      - run: pnpm --dir frontend install --frozen-lockfile",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 9,
+      "secondFile": {
+        "end": 59,
+        "endLoc": {
+          "column": 17,
+          "line": 59,
+          "position": 1862
+        },
+        "name": ".github/workflows/test.yml",
+        "start": 51,
+        "startLoc": {
+          "column": 6,
+          "line": 51,
+          "position": 1595
+        }
+      },
+      "tokens": 56
+    },
+    {
+      "firstFile": {
+        "end": 146,
         "endLoc": {
           "column": 3,
-          "line": 141,
-          "position": 4590
+          "line": 146,
+          "position": 4664
         },
         "name": "backend/savetube/cli.py",
-        "start": 128,
+        "start": 133,
         "startLoc": {
           "column": 39,
-          "line": 128,
-          "position": 4299
+          "line": 133,
+          "position": 4373
         }
       },
       "format": "python",
@@ -22,18 +60,18 @@
       "kind": "exact",
       "lines": 14,
       "secondFile": {
-        "end": 163,
+        "end": 168,
         "endLoc": {
           "column": 3,
-          "line": 163,
-          "position": 5215
+          "line": 168,
+          "position": 5289
         },
         "name": "backend/savetube/cli.py",
-        "start": 150,
+        "start": 155,
         "startLoc": {
           "column": 48,
-          "line": 150,
-          "position": 4924
+          "line": 155,
+          "position": 4998
         }
       },
       "tokens": 50
@@ -382,19 +420,19 @@
     }
   ],
   "statistics": {
-    "detectionDate": "2026-11-30T02:45:40.444Z",
+    "detectionDate": "2026-12-14T09:34:01.550Z",
     "formats": {
       "bash": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 49,
+        "lines": 68,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
-        "sources": 4,
-        "tokens": 413
+        "sources": 5,
+        "tokens": 683
       },
       "css": {
         "clones": 1,
@@ -424,61 +462,61 @@
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 176,
+        "lines": 192,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 1630
+        "tokens": 1719
       },
       "json": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 115,
+        "lines": 116,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 4,
-        "tokens": 447
+        "tokens": 451
       },
       "json5": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 30,
+        "lines": 34,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 120
+        "tokens": 123
       },
       "makefile": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 33,
+        "lines": 42,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 176
+        "tokens": 287
       },
       "markdown": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 1520,
+        "lines": 652,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
-        "sources": 27,
-        "tokens": 40502
+        "sources": 21,
+        "tokens": 11136
       },
       "markup": {
         "clones": 0,
@@ -496,37 +534,37 @@
         "clones": 1,
         "duplicatedLines": 14,
         "duplicatedTokens": 50,
-        "lines": 13063,
+        "lines": 13662,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 0.10717293117966777,
-        "percentageTokens": 0.061134410114076804,
-        "sources": 63,
-        "tokens": 81787
+        "percentage": 0.10247401551749377,
+        "percentageTokens": 0.05865997160857374,
+        "sources": 66,
+        "tokens": 85237
       },
       "smarty": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 192,
+        "lines": 188,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 2039
+        "tokens": 2221
       },
       "text": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 12,
+        "lines": 4,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 210
+        "tokens": 75
       },
       "toml": {
         "clones": 0,
@@ -556,38 +594,38 @@
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 1217,
+        "lines": 766,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 18,
-        "tokens": 6456
+        "tokens": 5380
       },
       "yaml": {
-        "clones": 1,
-        "duplicatedLines": 24,
-        "duplicatedTokens": 131,
-        "lines": 836,
+        "clones": 2,
+        "duplicatedLines": 33,
+        "duplicatedTokens": 187,
+        "lines": 950,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 2.8708133971291865,
-        "percentageTokens": 3.0543250174865935,
-        "sources": 12,
-        "tokens": 4289
+        "percentage": 3.4736842105263155,
+        "percentageTokens": 3.762575452716298,
+        "sources": 13,
+        "tokens": 4970
       }
     },
     "total": {
-      "clones": 10,
-      "duplicatedLines": 111,
-      "duplicatedTokens": 710,
-      "lines": 25084,
+      "clones": 11,
+      "duplicatedLines": 120,
+      "duplicatedTokens": 766,
+      "lines": 24515,
       "newClones": 0,
       "newDuplicatedLines": 0,
-      "percentage": 0.4425131557965237,
-      "percentageTokens": 0.3793565898514098,
-      "sources": 186,
-      "tokens": 187159
+      "percentage": 0.48949622679991844,
+      "percentageTokens": 0.474679622239298,
+      "sources": 185,
+      "tokens": 161372
     }
   }
 }

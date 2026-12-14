@@ -1,6 +1,6 @@
 {
   "errors": [],
-  "generated_at": "2026-11-30T02:45:37Z",
+  "generated_at": "2026-12-14T09:33:58Z",
   "metrics": {
     "_totals": {
       "CONFIDENCE.HIGH": 15,
@@ -11,7 +11,7 @@
       "SEVERITY.LOW": 13,
       "SEVERITY.MEDIUM": 5,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 10671,
+      "loc": 11244,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -50,7 +50,7 @@
       "SEVERITY.LOW": 3,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 217,
+      "loc": 220,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -76,7 +76,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 1,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 136,
+      "loc": 142,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -89,7 +89,20 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 65,
+      "loc": 87,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "backend/savetube/containment.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 59,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -102,7 +115,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 145,
+      "loc": 144,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -128,7 +141,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 30,
+      "loc": 54,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -154,7 +167,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 617,
+      "loc": 629,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -323,7 +336,7 @@
       "SEVERITY.LOW": 3,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 190,
+      "loc": 198,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -349,7 +362,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 223,
+      "loc": 224,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -375,7 +388,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 49,
+      "loc": 51,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -414,7 +427,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 150,
+      "loc": 209,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -428,6 +441,19 @@
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
       "loc": 212,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "backend/savetube/metrics.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 35,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -453,7 +479,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 97,
+      "loc": 104,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -479,7 +505,7 @@
       "SEVERITY.LOW": 1,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 627,
+      "loc": 630,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -518,7 +544,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 212,
+      "loc": 226,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -531,7 +557,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 114,
+      "loc": 130,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -557,7 +583,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 378,
+      "loc": 381,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -596,7 +622,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 130,
+      "loc": 144,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -635,7 +661,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 325,
+      "loc": 347,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -661,7 +687,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 211,
+      "loc": 215,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -674,7 +700,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 226,
+      "loc": 264,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -687,7 +713,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 110,
+      "loc": 114,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -700,7 +726,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 179,
+      "loc": 205,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -713,7 +739,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 348,
+      "loc": 388,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -726,7 +752,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 240,
+      "loc": 275,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -739,7 +765,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 24,
+      "loc": 34,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -752,7 +778,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 122,
+      "loc": 131,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -765,7 +791,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 33,
+      "loc": 42,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -778,7 +804,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 189,
+      "loc": 213,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -791,7 +817,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 189,
+      "loc": 209,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -817,7 +843,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 241,
+      "loc": 265,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -843,7 +869,20 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 153,
+      "loc": 160,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "backend/savetube/web/openapi.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 11,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -869,7 +908,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 1,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 382,
+      "loc": 385,
       "nosec": 0,
       "skipped_tests": 0
     }
@@ -896,7 +935,7 @@
       "test_name": "blacklist"
     },
     {
-      "code": "67     try:\n68         out = subprocess.run(\n69             [\n70                 \"ffmpeg\",\n71                 \"-nostdin\",\n72                 \"-v\",\n73                 \"error\",\n74                 \"-y\",\n75                 \"-i\",\n76                 str(media),\n77                 \"-map\",\n78                 \"0:a:0\",\n79                 \"-c\",\n80                 \"copy\",\n81                 \"-f\",\n82                 muxer,\n83                 str(tmp),\n84             ],\n85             capture_output=True,\n86             text=True,\n87             check=False,\n88         )\n89         if out.returncode != 0:\n",
+      "code": "68     try:\n69         out = subprocess.run(\n70             [\n71                 \"ffmpeg\",\n72                 \"-nostdin\",\n73                 \"-v\",\n74                 \"error\",\n75                 \"-y\",\n76                 \"-i\",\n77                 str(media),\n78                 \"-map\",\n79                 \"0:a:0\",\n80                 \"-c\",\n81                 \"copy\",\n82                 \"-f\",\n83                 muxer,\n84                 str(tmp),\n85             ],\n86             capture_output=True,\n87             text=True,\n88             check=False,\n89         )\n90         if out.returncode != 0:\n",
       "col_offset": 14,
       "end_col_offset": 9,
       "filename": "backend/savetube/audio.py",
@@ -907,9 +946,8 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 68,
+      "line_number": 69,
       "line_range": [
-        68,
         69,
         70,
         71,
@@ -929,14 +967,15 @@
         85,
         86,
         87,
-        88
+        88,
+        89
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "67     try:\n68         out = subprocess.run(\n69             [\n70                 \"ffmpeg\",\n71                 \"-nostdin\",\n72                 \"-v\",\n73                 \"error\",\n74                 \"-y\",\n75                 \"-i\",\n76                 str(media),\n77                 \"-map\",\n78                 \"0:a:0\",\n79                 \"-c\",\n80                 \"copy\",\n81                 \"-f\",\n82                 muxer,\n83                 str(tmp),\n84             ],\n85             capture_output=True,\n86             text=True,\n87             check=False,\n88         )\n89         if out.returncode != 0:\n",
+      "code": "68     try:\n69         out = subprocess.run(\n70             [\n71                 \"ffmpeg\",\n72                 \"-nostdin\",\n73                 \"-v\",\n74                 \"error\",\n75                 \"-y\",\n76                 \"-i\",\n77                 str(media),\n78                 \"-map\",\n79                 \"0:a:0\",\n80                 \"-c\",\n81                 \"copy\",\n82                 \"-f\",\n83                 muxer,\n84                 str(tmp),\n85             ],\n86             capture_output=True,\n87             text=True,\n88             check=False,\n89         )\n90         if out.returncode != 0:\n",
       "col_offset": 14,
       "end_col_offset": 9,
       "filename": "backend/savetube/audio.py",
@@ -947,9 +986,8 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 68,
+      "line_number": 69,
       "line_range": [
-        68,
         69,
         70,
         71,
@@ -969,14 +1007,15 @@
         85,
         86,
         87,
-        88
+        88,
+        89
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "29         factory=True,\n30         host=\"0.0.0.0\",\n31         port=args.port,\n",
+      "code": "34         factory=True,\n35         host=\"0.0.0.0\",\n36         port=args.port,\n",
       "col_offset": 13,
       "end_col_offset": 22,
       "filename": "backend/savetube/cli.py",
@@ -987,9 +1026,9 @@
       },
       "issue_severity": "MEDIUM",
       "issue_text": "Possible binding to all interfaces.",
-      "line_number": 30,
+      "line_number": 35,
       "line_range": [
-        30
+        35
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html",
       "test_id": "B104",
@@ -1180,7 +1219,7 @@
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "14 import shutil\n15 import subprocess\n16 from collections.abc import Awaitable, Callable\n",
+      "code": "15 import shutil\n16 import subprocess\n17 from collections.abc import Awaitable, Callable\n",
       "col_offset": 0,
       "end_col_offset": 17,
       "filename": "backend/savetube/jobs/replace.py",
@@ -1191,16 +1230,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 15,
+      "line_number": 16,
       "line_range": [
-        15
+        16
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "152     maps = [\"-map\", \"1:v:0\" if video else \"0:v:0\", \"-map\", \"1:a:0\" if audio else \"0:a:0\"]\n153     result = subprocess.run(\n154         [\"ffmpeg\", \"-nostdin\", \"-v\", \"error\", \"-y\", \"-i\", str(stored), \"-i\", str(downloaded),\n155          *maps, \"-c\", \"copy\", \"-f\", \"matroska\", str(out)],\n156         capture_output=True,\n157         text=True,\n158         check=False,\n159     )  # fmt: skip\n160     if result.returncode != 0:\n",
+      "code": "157     maps = [\"-map\", \"1:v:0\" if video else \"0:v:0\", \"-map\", \"1:a:0\" if audio else \"0:a:0\"]\n158     result = subprocess.run(\n159         [\"ffmpeg\", \"-nostdin\", \"-v\", \"error\", \"-y\", \"-i\", str(stored), \"-i\", str(downloaded),\n160          *maps, \"-c\", \"copy\", \"-f\", \"matroska\", str(out)],\n161         capture_output=True,\n162         text=True,\n163         check=False,\n164     )  # fmt: skip\n165     if result.returncode != 0:\n",
       "col_offset": 13,
       "end_col_offset": 5,
       "filename": "backend/savetube/jobs/replace.py",
@@ -1211,22 +1250,22 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 153,
+      "line_number": 158,
       "line_range": [
-        153,
-        154,
-        155,
-        156,
-        157,
         158,
-        159
+        159,
+        160,
+        161,
+        162,
+        163,
+        164
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "152     maps = [\"-map\", \"1:v:0\" if video else \"0:v:0\", \"-map\", \"1:a:0\" if audio else \"0:a:0\"]\n153     result = subprocess.run(\n154         [\"ffmpeg\", \"-nostdin\", \"-v\", \"error\", \"-y\", \"-i\", str(stored), \"-i\", str(downloaded),\n155          *maps, \"-c\", \"copy\", \"-f\", \"matroska\", str(out)],\n156         capture_output=True,\n157         text=True,\n158         check=False,\n159     )  # fmt: skip\n160     if result.returncode != 0:\n",
+      "code": "157     maps = [\"-map\", \"1:v:0\" if video else \"0:v:0\", \"-map\", \"1:a:0\" if audio else \"0:a:0\"]\n158     result = subprocess.run(\n159         [\"ffmpeg\", \"-nostdin\", \"-v\", \"error\", \"-y\", \"-i\", str(stored), \"-i\", str(downloaded),\n160          *maps, \"-c\", \"copy\", \"-f\", \"matroska\", str(out)],\n161         capture_output=True,\n162         text=True,\n163         check=False,\n164     )  # fmt: skip\n165     if result.returncode != 0:\n",
       "col_offset": 13,
       "end_col_offset": 5,
       "filename": "backend/savetube/jobs/replace.py",
@@ -1237,15 +1276,15 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 153,
+      "line_number": 158,
       "line_range": [
-        153,
-        154,
-        155,
-        156,
-        157,
         158,
-        159
+        159,
+        160,
+        161,
+        162,
+        163,
+        164
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
@@ -1332,7 +1371,7 @@
       "test_name": "hardcoded_bind_all_interfaces"
     },
     {
-      "code": "361     url = f\"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}\"\n362     with urllib.request.urlopen(url, timeout=30) as r:\n363         return r.read().decode()\n",
+      "code": "368     url = f\"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}\"\n369     with urllib.request.urlopen(url, timeout=30) as r:\n370         return r.read().decode()\n",
       "col_offset": 9,
       "end_col_offset": 48,
       "filename": "backend/savetube/ytdl.py",
@@ -1343,9 +1382,9 @@
       },
       "issue_severity": "MEDIUM",
       "issue_text": "Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected.",
-      "line_number": 362,
+      "line_number": 369,
       "line_range": [
-        362
+        369
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b310-urllib-urlopen",
       "test_id": "B310",
