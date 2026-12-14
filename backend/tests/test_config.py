@@ -6,22 +6,22 @@ import pytest
 
 from savetube.config import Settings
 
-PG_DEV = (
-    "postgres://savetube:p%40ss@pg-dev.lab.hiriri.com:5432/savetube"
-    "?sslmode=verify-full&sslrootcert=/Users/me/.postgresql/postgres-dev-ca.crt"
+TLS_DSN = (
+    "postgres://savetube:p%40ss@db.test:5432/savetube"
+    "?sslmode=verify-full&sslrootcert=/etc/ssl/db-ca.crt"
 )
 
 
 def test_dsn_keeps_tls_parameters_for_sqlalchemy():
-    s = Settings(database_url=PG_DEV)
+    s = Settings(database_url=TLS_DSN)
     assert s.sqlalchemy_url == (
-        "postgresql+psycopg://savetube:p%40ss@pg-dev.lab.hiriri.com:5432/savetube"
-        "?sslmode=verify-full&sslrootcert=/Users/me/.postgresql/postgres-dev-ca.crt"
+        "postgresql+psycopg://savetube:p%40ss@db.test:5432/savetube"
+        "?sslmode=verify-full&sslrootcert=/etc/ssl/db-ca.crt"
     )
 
 
 def test_procrastinate_gets_the_dsn_unchanged():
-    assert Settings(database_url=PG_DEV).conninfo == PG_DEV
+    assert Settings(database_url=TLS_DSN).conninfo == TLS_DSN
 
 
 def test_postgresql_scheme_is_accepted():
@@ -30,7 +30,7 @@ def test_postgresql_scheme_is_accepted():
 
 
 def test_the_password_stays_out_of_repr():
-    assert "p%40ss" not in repr(Settings(database_url=PG_DEV))
+    assert "p%40ss" not in repr(Settings(database_url=TLS_DSN))
 
 
 def test_another_scheme_is_refused():

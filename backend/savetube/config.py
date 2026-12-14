@@ -11,8 +11,7 @@ _SCHEMES = ("postgres://", "postgresql://")
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAVETUBE_", env_file=".env", extra="ignore")
 
-    # A libpq URL. Locally the shared dev server, pg-dev.lab.hiriri.com, with
-    # sslmode=verify-full. In the cluster the PgBouncer Pooler.
+    # A libpq URL. In the cluster it names the PgBouncer Pooler.
     database_url: SecretStr = SecretStr("postgres://savetube@127.0.0.1:5432/savetube")
 
     archive_root: Path = Path("/archive")

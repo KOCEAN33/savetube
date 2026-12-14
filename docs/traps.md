@@ -38,4 +38,3 @@ Failures paid for once that the code does not show.
 
 - Without staging, `Settings.download_root` and `incoming_root` are one directory. A replace downloads in `<job id>/` and remuxes in `<job id>/remux/` under them, so code that clears the remux directory never clears its parent.
 - `web/api/` and `jobs/` are packages whose `__init__.py` re-exports the old public names. A test patches a name on the submodule whose call site reads it, such as `jobs.runners.download`, `jobs.guards.PAUSE_POLL_SECONDS` or `web.api.scan.CHANNEL_PLAYLISTS_TIMEOUT`. Patching the package name has no effect.
-- `savetube_proto` on pg-dev holds seeded demo data. Its complete videos have no `dir_path` or `info`, so a playback test points a row at files and reverts it after.

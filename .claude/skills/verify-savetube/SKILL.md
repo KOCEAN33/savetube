@@ -17,7 +17,7 @@ scripts/test-db.sh e2e/instance.sh up "$RUN"
 . "$RUN/instance.env"   # base, port, pid, db, build
 ```
 
-`up` builds the frontend, creates and seeds a database on the dev server, and serves on a free port. It returns after `== ready <base>`, when the API answers from the database. Each run directory is its own instance, so two runs can stand side by side. A failed `up` removes what it made.
+`up` builds the frontend, creates and seeds a database in the dev Postgres container, and serves on a free port. It returns after `== ready <base>`, when the API answers from the database. Each run directory is its own instance, so two runs can stand side by side. A failed `up` removes what it made.
 
 ## Doctor
 
