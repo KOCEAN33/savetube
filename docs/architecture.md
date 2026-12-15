@@ -64,6 +64,7 @@ A video directory holds the media named `<video id>.<ext>`, its audio-only copy,
 - Login: the backend is the OpenID Connect client against Zitadel, authorization code with PKCE. The browser holds only a signed session cookie.
 - Cookies: only the scheduler, worker, and recorder pods mount the cookie profiles. The internet-facing web pod never does.
 - Profiles: polls, live probes, and every download that is not members-only take the one general profile. A member profile serves only members-only videos of its channels, so the user's real account sees as few requests as possible.
+- Database roles: only the `savetube migrate` step logs in as the schema owner `savetube`. web, worker, scheduler and recorder log in as the DML-only `savetube_app`, whose rights every migrate grants again.
 - Archive writes: the web pod mounts the archive read-only and has no staging volume, so a delete goes to the scheduler's internal API.
 - PO tokens: the `bgutil-ytdlp-pot-provider` yt-dlp plugin is the client, and its provider server runs as a loopback-only sidecar in every pod that runs yt-dlp.
 - media-encoder: the job-file contract in docs/contracts/media-encoder-jobs.md.

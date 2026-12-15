@@ -1,5 +1,7 @@
 # Production checks
 
+Status: doing
+
 ## Goal
 
 Confirm in production two released paths that no production event has exercised yet. Done when both checks below pass on a real event.
