@@ -232,17 +232,17 @@
     "code": "TRY003",
     "end_location": {
       "column": 99,
-      "row": 72
+      "row": 71
     },
     "filename": "backend/savetube/config.py",
     "fix": null,
     "location": {
       "column": 19,
-      "row": 72
+      "row": 71
     },
     "message": "Avoid specifying long messages outside the exception class",
     "name": "raise-vanilla-args",
-    "noqa_row": 72,
+    "noqa_row": 71,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-vanilla-args"
   },
@@ -251,17 +251,17 @@
     "code": "TRY003",
     "end_location": {
       "column": 89,
-      "row": 84
+      "row": 83
     },
     "filename": "backend/savetube/config.py",
     "fix": null,
     "location": {
       "column": 19,
-      "row": 84
+      "row": 83
     },
     "message": "Avoid specifying long messages outside the exception class",
     "name": "raise-vanilla-args",
-    "noqa_row": 84,
+    "noqa_row": 83,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-vanilla-args"
   },
@@ -270,17 +270,17 @@
     "code": "TRY003",
     "end_location": {
       "column": 14,
-      "row": 93
+      "row": 92
     },
     "filename": "backend/savetube/config.py",
     "fix": null,
     "location": {
       "column": 19,
-      "row": 90
+      "row": 89
     },
     "message": "Avoid specifying long messages outside the exception class",
     "name": "raise-vanilla-args",
-    "noqa_row": 90,
+    "noqa_row": 89,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-vanilla-args"
   },

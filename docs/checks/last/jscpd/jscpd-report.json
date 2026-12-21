@@ -420,19 +420,19 @@
     }
   ],
   "statistics": {
-    "detectionDate": "2026-12-14T09:34:01.550Z",
+    "detectionDate": "2026-12-21T00:28:14.497Z",
     "formats": {
       "bash": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 68,
+        "lines": 101,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 5,
-        "tokens": 683
+        "tokens": 832
       },
       "css": {
         "clones": 1,
@@ -462,13 +462,13 @@
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 192,
+        "lines": 196,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 1719
+        "tokens": 1774
       },
       "json": {
         "clones": 0,
@@ -498,25 +498,25 @@
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 42,
+        "lines": 43,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 287
+        "tokens": 252
       },
       "markdown": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 652,
+        "lines": 670,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
-        "sources": 21,
-        "tokens": 11136
+        "sources": 22,
+        "tokens": 11347
       },
       "markup": {
         "clones": 0,
@@ -534,13 +534,13 @@
         "clones": 1,
         "duplicatedLines": 14,
         "duplicatedTokens": 50,
-        "lines": 13662,
+        "lines": 13661,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 0.10247401551749377,
-        "percentageTokens": 0.05865997160857374,
+        "percentage": 0.10248151672644756,
+        "percentageTokens": 0.058660659815101594,
         "sources": 66,
-        "tokens": 85237
+        "tokens": 85236
       },
       "smarty": {
         "clones": 0,
@@ -606,26 +606,26 @@
         "clones": 2,
         "duplicatedLines": 33,
         "duplicatedTokens": 187,
-        "lines": 950,
+        "lines": 988,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 3.4736842105263155,
-        "percentageTokens": 3.762575452716298,
+        "percentage": 3.340080971659919,
+        "percentageTokens": 3.672427336999214,
         "sources": 13,
-        "tokens": 4970
+        "tokens": 5092
       }
     },
     "total": {
       "clones": 11,
       "duplicatedLines": 120,
       "duplicatedTokens": 766,
-      "lines": 24515,
+      "lines": 24608,
       "newClones": 0,
       "newDuplicatedLines": 0,
-      "percentage": 0.48949622679991844,
-      "percentageTokens": 0.474679622239298,
-      "sources": 185,
-      "tokens": 161372
+      "percentage": 0.4876462938881665,
+      "percentageTokens": 0.4732104798206001,
+      "sources": 186,
+      "tokens": 161873
     }
   }
 }
