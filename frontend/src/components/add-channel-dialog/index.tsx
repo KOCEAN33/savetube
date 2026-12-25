@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useSidebar } from "@/components/ui/sidebar"
 import { mutations, type ChannelIn, type ChannelScan, type TitleWords } from "@/lib/api"
 import { DEFAULT_FORMAT, VIDEO_TABS } from "@/lib/channel"
 import { queryKeys } from "@/lib/query-keys"
@@ -79,6 +80,7 @@ export function AddChannelDialog({
 function AddChannelSteps({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const { setOpenMobile } = useSidebar()
   const [step, setStep] = useState(0)
   const [url, setUrl] = useState("")
   const [scan, setScan] = useState<ChannelScan | null>(null)
@@ -101,6 +103,8 @@ function AddChannelSteps({ onDone }: { onDone: () => void }) {
       queryClient.invalidateQueries({ queryKey: queryKeys.channels() })
       queryClient.invalidateQueries({ queryKey: queryKeys.sources() })
       onDone()
+      // The dialog opens from the phone's sidebar, which would cover the new page.
+      setOpenMobile(false)
       navigate(`/channels/${encodeURIComponent(channel.id)}`)
     },
   })
