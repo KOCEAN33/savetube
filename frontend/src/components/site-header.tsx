@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useLocation } from "react-router"
 
@@ -5,7 +6,7 @@ import { DownloadPauseToggle } from "@/components/download-pause"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { api } from "@/lib/api"
-import { channelIdOf, navTitle } from "@/lib/nav"
+import { APP_NAME, channelIdOf, navTitle, videoIdOf } from "@/lib/nav"
 import { queryKeys } from "@/lib/query-keys"
 
 function usePageTitle(): string {
@@ -16,8 +17,24 @@ function usePageTitle(): string {
   return channels.data?.find((c) => c.id === channelId)?.name ?? "Channel"
 }
 
+// The browser tab names the video, the channel or the page.
+function useDocumentTitle(pageTitle: string) {
+  const { pathname } = useLocation()
+  const videoId = videoIdOf(pathname)
+  const video = useQuery({
+    queryKey: queryKeys.video(videoId ?? ""),
+    queryFn: () => api.video(videoId ?? ""),
+    enabled: videoId !== null,
+  })
+  const name = (videoId !== null && video.data?.title) || pageTitle
+  useEffect(() => {
+    document.title = name === APP_NAME ? APP_NAME : `${name} - ${APP_NAME}`
+  }, [name])
+}
+
 export function SiteHeader() {
   const title = usePageTitle()
+  useDocumentTitle(title)
 
   return (
     <header className="flex h-(--header-height) shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">

@@ -23,17 +23,21 @@ export const navItems: NavItem[] = [
   { title: "Settings", url: "/settings", icon: SettingsIcon },
 ]
 
+export const APP_NAME = "savetube"
+
 export const channelHref = (id: string) => `/channels/${encodeURIComponent(id)}`
 
-// The channel id of a channel page's path, or null on any other page.
-export function channelIdOf(pathname: string): string | null {
-  const prefix = "/channels/"
+function idAfter(prefix: string, pathname: string): string | null {
   return pathname.startsWith(prefix) ? decodeURIComponent(pathname.slice(prefix.length)) : null
 }
+
+// The id a channel page's or a video page's path holds, or null on any other page.
+export const channelIdOf = (pathname: string) => idAfter("/channels/", pathname)
+export const videoIdOf = (pathname: string) => idAfter("/videos/", pathname)
 
 export function navTitle(pathname: string): string {
   const match = navItems.find((item) =>
     item.url === "/" ? pathname === "/" : pathname.startsWith(item.url)
   )
-  return match?.title ?? "savetube"
+  return match?.title ?? APP_NAME
 }
