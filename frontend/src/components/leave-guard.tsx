@@ -15,7 +15,14 @@ import { UnsavedFormsContext } from "@/hooks/use-unsaved-changes"
 // Asks before a page with unsaved changes goes, by a link, by back, or by closing
 // or reloading the tab. One guard serves every form, because the router holds
 // only one blocker: https://reactrouter.com/api/hooks/useBlocker
-export function LeaveGuard({ children }: { children: ReactNode }) {
+export function LeaveGuard({
+  signedOut,
+  children,
+}: {
+  // The login wall covers the page: a navigation waits, and the question comes after it.
+  signedOut: boolean
+  children: ReactNode
+}) {
   const [forms, setForms] = useState(0)
   const changeCount = useCallback((change: number) => setForms((n) => n + change), [])
   const unsaved = forms > 0
@@ -35,7 +42,10 @@ export function LeaveGuard({ children }: { children: ReactNode }) {
   return (
     <UnsavedFormsContext value={changeCount}>
       {children}
-      <Dialog open={blocker.state === "blocked"} onOpenChange={() => blocker.reset?.()}>
+      <Dialog
+        open={blocker.state === "blocked" && !signedOut}
+        onOpenChange={() => blocker.reset?.()}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Leave without saving?</DialogTitle>

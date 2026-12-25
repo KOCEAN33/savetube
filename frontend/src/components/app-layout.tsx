@@ -59,7 +59,7 @@ export function AppLayout() {
         <DownloadBlocks />
         <LoadNotice />
         <div className="@container/main flex flex-1 flex-col">
-          <LeaveGuard>
+          <LeaveGuard signedOut={signedOut}>
             <Outlet />
           </LeaveGuard>
         </div>

@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArchiveIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -63,14 +63,27 @@ export function LoginWall() {
 // modal dialog the wall also takes over from a dialog the app had open.
 export function LoginCover() {
   const queryClient = useQueryClient()
+  // Read while rendering: once the app is inert, nothing in it has the focus.
+  const [focused] = useState(() => document.activeElement)
+  // Nobody can reach a player under the wall to stop it.
+  useEffect(() => {
+    for (const media of document.querySelectorAll<HTMLMediaElement>("video, audio")) media.pause()
+  }, [])
   // The queries that failed without a session do not retry a 401 by themselves.
   useEffect(() => () => void queryClient.invalidateQueries(), [queryClient])
   return (
     <DialogPrimitive.Root open>
       <DialogPrimitive.Portal>
+        {/* Radix locks the page's scroll in the overlay. */}
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className="fixed inset-0 z-50 overflow-y-auto outline-none"
+          onCloseAutoFocus={(e) => {
+            // Radix would focus the dialog's trigger, and the wall has none.
+            e.preventDefault()
+            if (focused instanceof HTMLElement) focused.focus()
+          }}
         >
           <DialogPrimitive.Title className="sr-only">Log in</DialogPrimitive.Title>
           <LoginWall />
