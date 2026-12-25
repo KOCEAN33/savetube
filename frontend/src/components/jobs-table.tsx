@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type MouseEvent, type ReactNode } from "react"
+import { Fragment, useRef, type MouseEvent, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { Clock } from "@/components/clock"
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table"
 import { useDismiss } from "@/hooks/use-dismiss"
 import { useIsStacked } from "@/hooks/use-mobile"
+import { useOpenRows } from "@/hooks/use-open-rows"
 import { recorderOf } from "@/hooks/use-pods"
 import { mutations, type Job, type JobState, type MissReason, type Pods } from "@/lib/api"
 import { JOB_STATES, jobStateVariant } from "@/lib/channel"
@@ -154,13 +155,7 @@ export function JobList(props: JobListProps) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs() }),
   })
   const dismiss = useDismiss()
-  // Held here, so a row stays open when the width swaps the layout.
-  const [open, setOpen] = useState<Set<number>>(new Set())
-  function toggle(id: number) {
-    const next = new Set(open)
-    if (!next.delete(id)) next.add(id)
-    setOpen(next)
-  }
+  const [open, toggle] = useOpenRows()
   const root = useRef<HTMLDivElement>(null)
   // The details buttons of the row that holds `button` and of the row after it.
   function openersFrom(button: HTMLElement) {

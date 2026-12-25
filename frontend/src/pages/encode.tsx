@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table"
 import { useDismiss } from "@/hooks/use-dismiss"
 import { useIsStacked } from "@/hooks/use-mobile"
+import { useOpenRows } from "@/hooks/use-open-rows"
 import { usePageParam } from "@/hooks/use-page-param"
 import {
   api,
@@ -413,13 +414,7 @@ interface EncodeRowsProps extends EncodeJobsProps {
 
 function EncodeJobs(props: EncodeJobsProps) {
   const isStacked = useIsStacked()
-  // Outlives the layout swap, like the open rows of `JobList`.
-  const [open, setOpen] = useState<Set<number>>(new Set())
-  function toggle(id: number) {
-    const next = new Set(open)
-    if (!next.delete(id)) next.add(id)
-    setOpen(next)
-  }
+  const [open, toggle] = useOpenRows()
   const Rows = isStacked ? EncodeJobsStack : EncodeJobsTable
   return <Rows {...props} open={open} onToggle={toggle} />
 }
