@@ -1,46 +1,18 @@
 import * as React from "react"
 import {
-  columnVisibilityFeature,
   createColumnHelper,
-  createPaginatedRowModel,
   createSortedRowModel,
   FlexRender,
-  rowPaginationFeature,
   rowSortingFeature,
   tableFeatures,
   useTable,
-  type ColumnVisibilityState,
   type SortingState,
 } from "@tanstack/react-table"
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ChevronsLeftIcon,
-  ChevronsRightIcon,
-  Columns3Icon,
-} from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -53,6 +25,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { StatsSummary } from "@/lib/api"
 import { formatBytes, formatCount } from "@/lib/format"
 
+const SHOWN = 10
+
 export interface BreakdownRow {
   key: string
   name: string
@@ -64,10 +38,7 @@ export interface BreakdownRow {
 }
 
 const features = tableFeatures({
-  columnVisibilityFeature,
-  rowPaginationFeature,
   rowSortingFeature,
-  paginatedRowModel: createPaginatedRowModel(),
   sortedRowModel: createSortedRowModel(),
 })
 
@@ -77,11 +48,14 @@ const columns = columnHelper.columns([
   columnHelper.accessor("name", {
     header: "Name",
     cell: ({ row }) => (
-      <Link className="font-medium hover:underline" to={row.original.href}>
+      <Link
+        className="line-clamp-2 min-w-16 font-medium whitespace-normal wrap-anywhere hover:underline"
+        title={row.original.name}
+        to={row.original.href}
+      >
         {row.original.name}
       </Link>
     ),
-    enableHiding: false,
   }),
   columnHelper.accessor("bytes", {
     header: "Size",
@@ -103,55 +77,22 @@ const columns = columnHelper.columns([
 
 function BreakdownTable({ data }: { data: BreakdownRow[] }) {
   const navigate = useNavigate()
-  const [columnVisibility, setColumnVisibility] =
-    React.useState<ColumnVisibilityState>({})
+  const [all, setAll] = React.useState(false)
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: "bytes", desc: true },
   ])
-  const [pagination, setPagination] = React.useState({
-    pageIndex: 0,
-    pageSize: 10,
-  })
-
   const table = useTable({
     features,
     data,
     columns,
-    state: { sorting, columnVisibility, pagination },
+    state: { sorting },
     getRowId: (row) => row.key,
     onSortingChange: setSorting,
-    onColumnVisibilityChange: setColumnVisibility,
-    onPaginationChange: setPagination,
   })
+  const { rows } = table.getRowModel()
 
   return (
     <>
-      <div className="flex justify-end">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm">
-              <Columns3Icon data-icon="inline-start" />
-              Columns
-              <ChevronDownIcon data-icon="inline-end" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-32">
-            {table
-              .getAllColumns()
-              .filter((column) => column.getCanHide())
-              .map((column) => (
-                <DropdownMenuCheckboxItem
-                  key={column.id}
-                  className="capitalize"
-                  checked={column.getIsVisible()}
-                  onCheckedChange={(value) => column.toggleVisibility(!!value)}
-                >
-                  {column.id}
-                </DropdownMenuCheckboxItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
       <div className="overflow-clip rounded-lg border">
         <Table>
           <TableHeader className="bg-muted">
@@ -160,7 +101,13 @@ function BreakdownTable({ data }: { data: BreakdownRow[] }) {
                 {headerGroup.headers.map((header) => {
                   const sorted = header.column.getIsSorted()
                   return (
-                    <TableHead key={header.id} colSpan={header.colSpan}>
+                    <TableHead
+                      key={header.id}
+                      colSpan={header.colSpan}
+                      aria-sort={
+                        sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined
+                      }
+                    >
                       {header.isPlaceholder ? null : (
                         <button
                           type="button"
@@ -181,8 +128,8 @@ function BreakdownTable({ data }: { data: BreakdownRow[] }) {
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
+            {rows.length ? (
+              (all ? rows : rows.slice(0, SHOWN)).map((row) => (
                 <TableRow
                   key={row.id}
                   className="cursor-pointer"
@@ -192,7 +139,7 @@ function BreakdownTable({ data }: { data: BreakdownRow[] }) {
                     navigate(row.original.href)
                   }}
                 >
-                  {row.getVisibleCells().map((cell) => (
+                  {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id}>
                       <FlexRender cell={cell} />
                     </TableCell>
@@ -209,80 +156,11 @@ function BreakdownTable({ data }: { data: BreakdownRow[] }) {
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center justify-between px-4">
-        <div className="hidden flex-1 text-sm text-muted-foreground lg:flex">
-          {data.length} row(s)
-        </div>
-        <div className="flex w-full items-center gap-8 lg:w-fit">
-          <div className="hidden items-center gap-2 lg:flex">
-            <Label htmlFor="rows-per-page" className="text-sm font-medium">
-              Rows per page
-            </Label>
-            <Select
-              value={`${table.state.pagination.pageSize}`}
-              onValueChange={(value) => table.setPageSize(Number(value))}
-            >
-              <SelectTrigger size="sm" className="w-20" id="rows-per-page">
-                <SelectValue placeholder={table.state.pagination.pageSize} />
-              </SelectTrigger>
-              <SelectContent side="top">
-                <SelectGroup>
-                  {[10, 20, 30, 40, 50].map((pageSize) => (
-                    <SelectItem key={pageSize} value={`${pageSize}`}>
-                      {pageSize}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex w-fit items-center justify-center text-sm font-medium">
-            Page {table.state.pagination.pageIndex + 1} of{" "}
-            {Math.max(table.getPageCount(), 1)}
-          </div>
-          <div className="ml-auto flex items-center gap-2 lg:ml-0">
-            <Button
-              variant="outline"
-              className="hidden h-8 w-8 p-0 lg:flex"
-              onClick={() => table.setPageIndex(0)}
-              disabled={!table.getCanPreviousPage()}
-            >
-              <span className="sr-only">Go to first page</span>
-              <ChevronsLeftIcon />
-            </Button>
-            <Button
-              variant="outline"
-              className="size-8"
-              size="icon"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-            >
-              <span className="sr-only">Go to previous page</span>
-              <ChevronLeftIcon />
-            </Button>
-            <Button
-              variant="outline"
-              className="size-8"
-              size="icon"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-            >
-              <span className="sr-only">Go to next page</span>
-              <ChevronRightIcon />
-            </Button>
-            <Button
-              variant="outline"
-              className="hidden size-8 lg:flex"
-              size="icon"
-              onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-              disabled={!table.getCanNextPage()}
-            >
-              <span className="sr-only">Go to last page</span>
-              <ChevronsRightIcon />
-            </Button>
-          </div>
-        </div>
-      </div>
+      {rows.length > SHOWN && (
+        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(!all)}>
+          {all ? `Show first ${SHOWN}` : `Show all ${formatCount(rows.length)}`}
+        </Button>
+      )}
     </>
   )
 }
@@ -318,7 +196,8 @@ export function DataTable({ summary }: { summary: StatsSummary }) {
 
   return (
     <Tabs defaultValue="channel" className="w-full flex-col justify-start gap-6">
-      <div className="flex items-center justify-between px-4 lg:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 lg:px-6">
+        <h2 className="font-heading text-base font-medium">Storage</h2>
         <TabsList>
           <TabsTrigger value="channel">
             By channel <Badge variant="secondary">{byChannel.length}</Badge>
