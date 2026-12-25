@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import traceback
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -137,16 +138,45 @@ def check_videos(page: Page) -> str:
 
 
 def check_live(page: Page) -> str:
-    with page.expect_response(
-        lambda r: (
-            path_of(r.url) == "/api/jobs" and query_of(r.url).get("kind") == ["record"]
-        )
-    ) as jobs:
-        page.goto(BASE + "/live")
-    assert jobs.value.ok
-    expect(page.get_by_role("table")).to_be_visible()
+    """The next 5 scheduled streams show, and one control shows the rest."""
+    base = datetime(2999, 1, 1, tzinfo=UTC)
+
+    def schedule(body, query):
+        if query.get("state") != ["queued"]:
+            return body
+        # The API answers the newest job first, which is no order of start.
+        return [
+            {
+                **body[0],
+                "id": 9000 + i,
+                "title": f"Scheduled {i}",
+                "scheduled_at": (base + timedelta(hours=i)).isoformat(),
+            }
+            for i in (3, 7, 0, 5, 1, 6, 2, 4)
+        ]
+
+    patch_api(page, "/api/jobs", schedule)
+    page.goto(BASE + "/live")
+    rows = page.get_by_role("list", name="Scheduled").get_by_role("listitem")
+    expect(rows).to_have_count(5)
+    for i in range(5):
+        expect(rows.nth(i).get_by_role("link", name=f"Scheduled {i}", exact=True)).to_be_visible()
+    rest = page.get_by_role("button", name="Show all 8")
+    expect(rest).to_have_attribute("aria-expanded", "false")
+    rest.click()
+    expect(rows).to_have_count(8)
+    page.locator("button[aria-expanded=true]", has_text="Show").click()
+    expect(rows).to_have_count(5)
+
+    # A missed recording says why, and opens for its Dismiss.
+    streams = page.get_by_role("table", name="Streams")
+    missed = streams.get_by_role("row").filter(has_text="Missed stream")
+    expect(missed).to_contain_text("ended before detection")
+    expect(page.get_by_role("button", name="Dismiss")).to_have_count(0)
+    missed.locator("button[aria-expanded]").press("Enter")
+    expect(streams.get_by_role("button", name="Dismiss")).to_have_count(1)
     settle(page)
-    return "jobs table rendered"
+    return "5 of 8 scheduled streams first, missed stream opened"
 
 
 def check_downloads(page: Page) -> str:
@@ -168,7 +198,25 @@ def check_downloads(page: Page) -> str:
     # A failure of a video YouTube removed counts as resolved.
     expect(page.get_by_text("Removed upload")).to_have_count(0)
 
-    hide = page.get_by_role("checkbox", name="Hide resolved")
+    # Every failure says what comes next, and only what a retry helps offers one.
+    table = page.get_by_role("table", name="Finished")
+    retry_now = {
+        "Flaky upload": ("next poll", 0),
+        "Broken upload": ("Next automatic try", 1),
+        "Processing stream": ("after the live ends", 0),
+        "Members talk 12": ("member cookie profile", 0),
+        "Unlisted upload": ("Nothing retries it", 1),
+        "Waiting upload": ("Resumes by itself", 0),
+    }
+    for title, (following, buttons) in retry_now.items():
+        row = table.get_by_role("row").filter(has=page.get_by_role("link", name=title)).first
+        expect(row).to_contain_text(following)
+        expect(row.get_by_role("button", name="Retry now")).to_have_count(buttons)
+    expect(page.get_by_role("button", name="Retry all failed")).to_have_count(0)
+
+    menu = page.get_by_role("button", name="State: ")
+    menu.click()
+    hide = page.get_by_role("menuitemcheckbox", name="Hide resolved")
     expect(hide).to_be_checked()
     with page.expect_response(finished) as every:
         hide.click()
@@ -176,20 +224,37 @@ def check_downloads(page: Page) -> str:
     expect(page).to_have_url(re.compile(r"[?&]resolved=show"))
     settle(page)
 
-    page.get_by_role("combobox", name="State", exact=True).click()
+    menu.click()
     with page.expect_response(
         lambda r: path_of(r.url) == "/api/jobs" and query_of(r.url).get("state") == ["failed"]
     ) as failed:
-        page.get_by_role("option", name="failed", exact=True).click()
+        page.get_by_role("menuitemradio", name="failed", exact=True).click()
     assert failed.value.ok
-    expect(page).to_have_url(re.compile(r"[?&]state=failed"))
+    expect(page).to_have_url(BASE + "/downloads?resolved=show&state=failed")
+    # The menu reads both filters from the address.
+    page.reload()
+    expect(menu).to_contain_text("failed")
     settle(page)
 
-    expect(page.get_by_role("row").filter(has_text="Removed upload")).to_contain_text("gone")
+    gone = table.get_by_role("row").filter(has_text="Removed upload")
+    expect(gone).to_contain_text("Gone from YouTube")
+    expect(gone.get_by_role("button", name="Retry now")).to_have_count(0)
     # Its newest failure waits a week for the next poll that retries it.
-    broken = page.get_by_role("row").filter(has_text="Broken upload")
-    retry = broken.get_by_role("button", name="Retry", exact=True)
+    broken = table.get_by_role("row").filter(has_text="Broken upload")
+    retry = broken.get_by_role("button", name="Retry now")
     expect(retry).to_have_count(1)
+
+    # A keyboard opens the row: its log, its times and Dismiss.
+    expect(page.get_by_role("button", name="Dismiss")).to_have_count(0)
+    details = broken.first.locator("button[aria-expanded]")
+    expect(details).to_have_attribute("aria-expanded", "false")
+    details.focus()
+    page.keyboard.press("Enter")
+    expect(details).to_have_attribute("aria-expanded", "true")
+    opened = page.locator(f"[id='{details.get_attribute('aria-controls')}']")
+    expect(opened.locator("pre")).to_contain_text("Video unavailable")
+    expect(opened).to_contain_text("E2E Main")
+    expect(opened.get_by_role("button", name="Dismiss")).to_be_visible()
     if SHOTS:
         page.screenshot(path=f"{SHOTS}/downloads-failed.png", full_page=True)
     with page.expect_response(
@@ -199,7 +264,7 @@ def check_downloads(page: Page) -> str:
     assert retried.value.ok, retried.value.status
     # The failed job is no longer its video's newest.
     expect(retry).to_have_count(0)
-    return "hide resolved, state filter and retry sent"
+    return "next events, state menu, opened row and retry sent"
 
 
 def check_channel(page: Page) -> str:
@@ -744,6 +809,53 @@ def check_stacked_rows(page: Page) -> str:
     return "rows on a phone, tables on a desktop"
 
 
+def check_job_rows(page: Page) -> str:
+    """A phone shows the job lists as rows that say what comes next and open by keyboard."""
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.goto(BASE + "/downloads")
+    rows = page.get_by_role("list", name="Finished").get_by_role("listitem")
+    failed = rows.filter(has_text="Unlisted upload")
+    expect(failed).to_contain_text("Nothing retries it")
+    expect(failed.get_by_role("button", name="Retry now")).to_be_visible()
+    expect(page.get_by_role("table")).to_have_count(0)
+    expect(failed.get_by_role("button", name="Dismiss")).to_have_count(0)
+    details = failed.locator("button[aria-expanded]")
+    details.focus()
+    page.keyboard.press("Enter")
+    expect(details).to_have_attribute("aria-expanded", "true")
+    expect(failed.locator("pre")).to_be_visible()
+    expect(failed.get_by_role("button", name="Dismiss")).to_be_visible()
+    waiting = page.get_by_role("list", name="Queued").get_by_role("listitem")
+    expect(waiting.filter(has_text="Second upload")).to_contain_text("E2E Main")
+    settle(page)
+    page.goto(BASE + "/live")
+    missed = page.get_by_role("list", name="Streams").get_by_role("listitem")
+    expect(missed.filter(has_text="Missed stream")).to_contain_text("ended before detection")
+    expect(page.get_by_role("table")).to_have_count(0)
+    settle(page)
+    page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}?tab=downloads")
+    own = page.get_by_role("list", name="Finished").get_by_role("listitem")
+    expect(own.filter(has_text="Members talk 12")).to_contain_text("member cookie profile")
+    expect(page.get_by_role("table")).to_have_count(0)
+    settle(page)
+    return "rows on Downloads, Live and the channel"
+
+
+def check_failed_jobs(page: Page) -> str:
+    """While only the jobs fail, a channel shows no heading with nothing under it."""
+    page.route(
+        lambda url: path_of(url) == "/api/jobs",
+        lambda route: route.fulfill(status=500, json={"detail": "down"}),
+    )
+    page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}?tab=downloads")
+    expect(page.locator("[data-slot=load-notice]")).to_contain_text("jobs")
+    expect(page.locator("main [data-slot=skeleton]")).to_have_count(0)
+    expect(page.get_by_role("button", name="What to archive")).to_be_visible()
+    for name in ["Downloads", "Downloading now", "Queued", "Recently finished"]:
+        expect(page.locator("main").get_by_role("heading", name=name)).to_have_count(0)
+    return "no empty heading"
+
+
 CHECKS = [
     ("Home", check_home),
     ("Videos", check_videos),
@@ -765,6 +877,8 @@ CHECKS = [
     ("Offline", check_offline),
     ("Add channel", check_add_channel),
     ("Stacked rows", check_stacked_rows),
+    ("Job rows", check_job_rows),
+    ("Failed jobs", check_failed_jobs),
 ]
 # These make the API or the network fail on purpose, so errors are no problem there.
 FAILING_API = {
@@ -774,6 +888,7 @@ FAILING_API = {
     check_failed_page,
     check_offline,
     check_add_channel,
+    check_failed_jobs,
 }
 
 
