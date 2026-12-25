@@ -20,7 +20,7 @@ import json
 import re
 import sys
 import traceback
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -90,6 +90,183 @@ def check_home(page: Page) -> str:
     expect(cards.nth(2)).to_be_visible()
     settle(page)
     return f"{cards.count()} cards"
+
+
+def attention_entry(cause: str, kind: str, titles: list[str], **fields) -> dict:
+    items = [
+        {
+            "kind": kind,
+            "key": f"{cause}-{i}",
+            "video_id": "e2eFail0001",
+            "channel_id": MANIFEST["channel_id"],
+            "title": title,
+            "channel_name": "E2E Main",
+            "at": "2026-12-20T10:00:00Z",
+        }
+        for i, title in enumerate(titles)
+    ]
+    return {
+        "cause": cause,
+        "detail": None,
+        "log_tail": None,
+        "at": items[0]["at"],
+        "dismissable": True,
+        "items": items,
+        **fields,
+    }
+
+
+def check_attention(page: Page) -> str:
+    """One line per entry: the count, the place to act, and Dismiss for all of its items."""
+    raw = "ERROR: [youtube] e2eFail0001: Postprocessing failed"
+    entries = [
+        attention_entry("cookie_signed_out", "cookie_signed_out", ["members"], dismissable=False),
+        attention_entry("needs_member", "archive_failed", ["a", "b", "c", "d"]),
+        attention_entry("archive_failed", "archive_failed", ["a", "b"], detail=raw, log_tail=raw),
+        attention_entry(
+            "record_failed", "record_failed", [LONG_NAME], detail="ended before detection"
+        ),
+        attention_entry("gone", "archive_failed", ["a", "b", "c"]),
+    ]
+    page.route(
+        lambda url: path_of(url) == "/api/attention", lambda r: r.fulfill(json=entries)
+    )
+    sent = []
+
+    def dismiss(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=204)
+
+    page.route(lambda url: path_of(url) == "/api/attention/dismiss", dismiss)
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.goto(BASE + "/")
+    lines = page.get_by_role("list", name="Needs attention").get_by_role("listitem")
+    expect(lines).to_have_count(5)
+    cookie, member, archive, record, gone = (lines.nth(i) for i in range(5))
+    settle(page)
+    expect(member).to_contain_text("4 ")
+    expect(gone).to_contain_text("3 ")
+    expect(record).to_contain_text(LONG_NAME.strip())
+    assert "ERROR" not in page.locator("main").inner_text(), "raw error text in a line"
+    channel = f"/channels/{MANIFEST['channel_id']}?tab=downloads"
+    places = {
+        "/settings": cookie,
+        channel: member,
+        "/downloads?state=failed": archive,
+        "/live": record,
+        "/downloads?resolved=show&state=failed": gone,
+    }
+    for href, line in places.items():
+        expect(line.get_by_role("link")).to_have_attribute("href", href)
+    button = re.compile("^Dismiss")
+    expect(cookie.get_by_role("button")).to_have_count(0)
+    expect(lines.get_by_role("button", name=button)).to_have_count(4)
+    cut = lines.evaluate_all(
+        """rows => rows.flatMap(row => [row, ...row.querySelectorAll("*")]).filter(e =>
+            getComputedStyle(e).display !== "inline" &&
+            // A badge's padding rounds to 1 px more than its box.
+            (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
+        ).map(e => e.innerText)"""
+    )
+    assert not cut, f"cut at 320 px: {cut}"
+    archive.get_by_role("button", name=button).click()
+    settle(page)
+    keys = [{"kind": "archive_failed", "key": f"archive_failed-{i}"} for i in range(2)]
+    assert sent == [{"items": keys}], sent
+    return "5 lines, Dismiss sent 2 items"
+
+
+def check_storage(page: Page) -> str:
+    """The storage table opens with 10 rows and sorts every row, shown or not."""
+    total = {"channels": 40}
+
+    def channels(summary, _):
+        rows = [
+            {"channel_id": f"UCfake{i}", "name": f"Fake {i}", "bytes": 1000 - i, "count": i}
+            for i in range(total["channels"])
+        ]
+        return {**summary, "by_channel": rows}
+
+    patch_api(page, "/api/stats/summary", channels)
+    page.goto(BASE + "/")
+    rows = page.get_by_role("table").locator("tbody tr")
+    expect(rows).to_have_count(10)
+    expect(rows.first).to_contain_text("Fake 0")
+    panel = page.get_by_role("tabpanel")
+    # The four headers sort. The only other control shows the rest.
+    expect(panel.get_by_role("button")).to_have_count(5)
+    expect(page.get_by_role("combobox", name="Rows per page")).to_have_count(0)
+    page.get_by_role("columnheader", name="Videos").get_by_role("button").click()
+    expect(rows.first).to_contain_text("Fake 39")
+    panel.get_by_role("button", name=re.compile(r"\b40$")).click()
+    expect(rows).to_have_count(40)
+    page.get_by_role("tab", name="By type").click()
+    expect(panel.get_by_role("button")).to_have_count(4)
+    settle(page)
+    total["channels"] = 10
+    page.reload()
+    expect(rows).to_have_count(10)
+    expect(panel.get_by_role("button")).to_have_count(4)
+    settle(page)
+    return "10 of 40 rows, then all"
+
+
+def check_chart(page: Page) -> str:
+    """One bar per day with a download, a value axis in units, and the chosen range named."""
+    gib = 1024**3
+    today = date.today()
+    daily = [
+        {"day": str(today - timedelta(days=back)), "bytes": size, "count": 1}
+        for back, size in [(20, gib), (3, 3 * gib), (1, gib)]
+    ]
+    patch_api(page, "/api/stats/daily", lambda _rows, _query: daily)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(BASE + "/")
+    card = page.locator("[data-slot=card]").filter(has=page.locator("[data-slot=chart]"))
+    bars = card.locator(".recharts-bar-rectangle path")
+    expect(bars).to_have_count(3)
+    ticks = card.locator(".recharts-yAxis-tick-labels text")
+    expect(ticks).to_have_text(["0 GiB", "1 GiB", "2 GiB", "3 GiB"])
+    # The axis names more days than the last one.
+    expect(card.locator(".recharts-xAxis-tick-labels text").nth(5)).to_be_visible()
+    caption = card.locator("[data-slot=card-description]")
+    expect(caption).to_contain_text("last 3 months")
+    card.get_by_role("radio", name="Last 30 days").click()
+    expect(caption).to_contain_text("last 30 days")
+    expect(bars).to_have_count(3)
+    page.set_viewport_size({"width": 320, "height": 640})
+    for days, shown in [(7, 2), (30, 3)]:
+        card.get_by_role("combobox").click()
+        page.get_by_role("option", name=f"Last {days} days").click()
+        expect(caption).to_contain_text(f"last {days} days")
+        expect(caption).to_be_visible()
+        expect(bars).to_have_count(shown)
+    settle(page)
+    return "bars, units and caption follow the range"
+
+
+def check_sources_waiting(page: Page) -> str:
+    """A source without a channel offers Poll now only once its poll failed."""
+    errors = {"Untouched": None, "Broken": "HTTP Error 404: Not Found"}
+
+    def waiting(rows, _):
+        return [
+            *rows,
+            *(
+                {**rows[0], "id": 9000 + i, "channel_id": None, "title": t, "last_error": error}
+                for i, (t, error) in enumerate(errors.items())
+            ),
+        ]
+
+    patch_api(page, "/api/sources", waiting)
+    page.goto(BASE + "/")
+    poll = page.get_by_role("button", name="Poll now")
+    broken = page.get_by_role("listitem").filter(has_text="Broken")
+    expect(broken.get_by_role("button", name="Poll now")).to_be_visible()
+    expect(page.get_by_text("Untouched")).to_be_visible()
+    expect(poll).to_have_count(1)
+    settle(page)
+    return "one button for one error"
 
 
 def check_videos(page: Page) -> str:
@@ -1057,6 +1234,10 @@ def check_failed_jobs(page: Page) -> str:
 
 CHECKS = [
     ("Home", check_home),
+    ("Attention", check_attention),
+    ("Storage", check_storage),
+    ("Chart", check_chart),
+    ("Sources waiting", check_sources_waiting),
     ("Videos", check_videos),
     ("Live", check_live),
     ("Downloads", check_downloads),
