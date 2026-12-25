@@ -51,7 +51,7 @@ Downloads, Videos, Encode, and Live show stacked rows instead of a table at phon
 - 4a: the channel's pause control says that it stops queuing new videos and that queued ones still download. Its behavior stays.
 - 6: Home's chart uses daily bars and a value axis with units, and its caption follows the chosen range at every width.
 - P1, Videos: State sits beside the title and is blank for a complete video. State filter, sorting by upload date, size, and duration. Codec, resolution, bitrate, and format become one Quality column, and their filters move into one Quality control. State stays visible at 1280 px, and a long channel name is cut with its full text on hover.
-- P2, video page: a wide and a narrow player, switched by a control on the player's edge as on YouTube. Narrow puts the title, verification, quality, size, and upgrade beside the player. Wide gives the player the full content width and puts them under it. The choice holds for every video until the user changes it, across reloads and browser restarts, and nothing resets it: store it in `localStorage`, as `lib/subtitles.ts` does, because a cookie expires. Without a stored choice the page opens narrow. Below the width that fits two columns the control is absent and the stored choice stays.
+- P2, video page: a wide and a narrow player, switched by a control on the player's edge as on YouTube. Narrow puts the title, verification, quality, size, and upgrade beside the player. The control sits at the top right, because Chrome's own controls fill the bottom right. Wide gives the player the full content width and puts them under it. The choice holds for every video until the user changes it, across reloads and browser restarts, and nothing resets it: store it in `localStorage`, as `lib/subtitles.ts` does, because a cookie expires. Without a stored choice the page opens narrow. Below the width that fits two columns the control is absent and the stored choice stays.
 - P3, Settings: a save bar shows only while a value differs from the stored one, with Discard and Save. Leaving with unsaved changes asks first, by link, back, or tab close. The saved note goes at the next edit. Forms keep a readable width.
 - P4, channel page: the three settings sections move from the Downloads tab to a Settings tab.
 - P5, Encode: summary, then queue, then finished. The settings fold into one line that shows the switch and the values.
@@ -62,13 +62,12 @@ Downloads, Videos, Encode, and Live show stacked rows instead of a table at phon
 
 ## Order
 
-Work runs through the `orchestrate` skill. The items under API and Shell and shared parts are built, and so are Home, Settings, Encode, A, P3, P5, P12, P13, and the lists of Downloads, the channel, and Live. Step 7 checks them with the rest. Step 6 uses parts of step 5 and starts after it.
+Work runs through the `orchestrate` skill. The items under API and Shell and shared parts are built, and so are Home, Settings, Encode, A, P3, P5, P12, P13, and the lists of Downloads, the channel, and Live. So are Videos, the video page, P1, P2, P6, and P8. Step 7 checks them with the rest.
 
-5. Videos and the video page: P1, P2, P6, P8, and `Probe now`.
 6. Channel page: 4a, P4, P7, and its YouTube icon links.
 7. Check the whole on main against the goal, and hand the user the result.
 
-`e2e/smoke.py` is shared: it asserts buttons that steps 5 and 6 change. The `verify-savetube` feature file of a screen changes in the step that changes the screen.
+`e2e/smoke.py` is shared: it asserts buttons that step 6 changes. The `verify-savetube` feature file of a screen changes in the step that changes the screen.
 
 ## Stops
 
