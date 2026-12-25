@@ -533,6 +533,10 @@ def check_videos(page: Page) -> str:
     page.goto(BASE + "/videos")
     expect(table).to_be_visible()
     page.get_by_role("button", name="Quality").click()
+    menu = page.get_by_role("menu")
+    # Its opening animation moves it.
+    menu.evaluate("e => Promise.all(e.getAnimations().map((a) => a.finished))")
+    place = menu.bounding_box()
     with page.expect_response(
         lambda r: path_of(r.url) == "/api/videos" and "vcodec" in query_of(r.url)
     ) as by_codec:
@@ -540,6 +544,8 @@ def check_videos(page: Page) -> str:
     assert by_codec.value.ok, f"codec-filtered /api/videos answered {by_codec.value.status}"
     assert query_of(by_codec.value.url)["vcodec"] == ["h264"]
     expect(page).to_have_url(re.compile(r"[?&]vcodec=h264"))
+    expect(page.get_by_role("menuitemradio", name="H.264", exact=True)).to_be_checked()
+    assert menu.bounding_box() == place, "the open Quality menu moved after a choice"
     page.keyboard.press("Escape")
     expect(page.get_by_role("button", name="Quality: H.264")).to_be_visible()
     rows = table.locator("tbody tr")
@@ -561,6 +567,7 @@ def check_video_list(page: Page) -> str:
     page.goto(BASE + "/videos")
     table = page.get_by_role("table")
     row = table.get_by_role("row")
+    expect(table.get_by_role("columnheader").nth(1)).to_have_text("State")
     failed = row.filter(has_text="Broken upload").get_by_text("failed", exact=True)
     expect(failed).to_be_visible()
     assert in_viewport(page, failed), "State is outside a 1280 px window"
@@ -620,14 +627,15 @@ def check_video_list(page: Page) -> str:
 
 def check_search(page: Page) -> str:
     """The search filters while typing, lives in the URL, and returns with the back button."""
-    page.goto(BASE + "/videos")
+    page.goto(BASE + "/videos?page=2")
     settle(page)
     box = page.get_by_role("textbox", name="Search titles")
     links = page.locator("main tbody a[href^='/videos/']")
     before = page.evaluate("history.length")
     box.press_sequentially("other channel", delay=30)
     expect(links).to_have_count(1)
-    expect(page).to_have_url(re.compile(r"[?&]q=other\+channel$"))
+    # The page of the longer list goes with its text.
+    expect(page).to_have_url(BASE + "/videos?q=other+channel")
     expect(box).to_have_value("other channel")
     assert page.evaluate("history.length") == before, "typing added history entries"
     links.click()
