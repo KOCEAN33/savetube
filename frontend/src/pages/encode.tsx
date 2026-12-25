@@ -6,6 +6,7 @@ import { Clock } from "@/components/clock"
 import { Pagination } from "@/components/pagination"
 import { ErrorBox, Page, PageSection, QueryState } from "@/components/query-state"
 import { WordListEditor } from "@/components/source-words"
+import { StackedList, StackedRow } from "@/components/stacked-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -27,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useDismiss } from "@/hooks/use-dismiss"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { usePageParam } from "@/hooks/use-page-param"
 import {
   api,
@@ -294,25 +296,110 @@ function SummaryStats({ summary: s }: { summary: EncodeSummary }) {
   )
 }
 
-function EncodeJobsTable({
-  jobs,
-  empty,
-  busy,
-  onCancel,
-  onRequeue,
-  onDismiss,
-}: {
-  jobs: EncodeJob[]
-  empty: string
+interface EncodeJobActions {
   busy: boolean
   onCancel: (id: number) => void
   onRequeue: (id: number) => void
   onDismiss: (id: number) => void
-}) {
+}
+
+function JobLink({ job, className }: { job: EncodeJob; className: string }) {
+  return (
+    <Link className={className} title={job.title} to={`/videos/${encodeURIComponent(job.video_id)}`}>
+      {job.title}
+    </Link>
+  )
+}
+
+function JobButtons({ job, busy, onCancel, onRequeue, onDismiss }: EncodeJobActions & { job: EncodeJob }) {
+  return (
+    <>
+      {job.state === "queued" && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => onCancel(job.id)}>
+          Cancel
+        </Button>
+      )}
+      {job.state === "failed" && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => onRequeue(job.id)}>
+          Requeue
+        </Button>
+      )}
+      {job.state === "failed" && !job.dismissed && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDismiss(job.id)}>
+          Dismiss
+        </Button>
+      )}
+    </>
+  )
+}
+
+function JobSizes({ job }: { job: EncodeJob }) {
+  return (
+    <>
+      {formatBytes(job.source_size)} &rarr; {formatBytes(job.result_size)}
+    </>
+  )
+}
+
+function FailureDetails({ job }: { job: EncodeJob }) {
+  return (
+    <>
+      <p className="mb-1 text-sm font-medium">{job.reason}</p>
+      {job.log_tail && (
+        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap break-all">
+          {job.log_tail}
+        </pre>
+      )}
+    </>
+  )
+}
+
+const hasFailureReason = (job: EncodeJob) => job.state === "failed" && job.reason !== null
+
+interface EncodeJobsProps extends EncodeJobActions {
+  label: string
+  jobs: EncodeJob[]
+  empty: string
+}
+
+function EncodeJobs(props: EncodeJobsProps) {
+  return useIsMobile() ? <EncodeJobsStack {...props} /> : <EncodeJobsTable {...props} />
+}
+
+function EncodeJobsStack({ label, jobs, empty, ...actions }: EncodeJobsProps) {
+  return (
+    <StackedList label={label} empty={empty}>
+      {jobs.map((j) => (
+        <StackedRow
+          key={j.id}
+          title={<JobLink job={j} className="hover:underline" />}
+          state={<Badge variant={encodeStateVariant(j.state)}>{j.state}</Badge>}
+          status={j.reason ?? <Clock iso={j.finished_at ?? j.created_at} />}
+          action={<JobButtons job={j} {...actions} />}
+          note={
+            <span className="tabular-nums">
+              <JobSizes job={j} />
+              {j.reason && j.finished_at && (
+                <>
+                  , <Clock iso={j.finished_at} />
+                </>
+              )}
+              {j.dismissed && ", dismissed"}
+            </span>
+          }
+          details={hasFailureReason(j) ? <FailureDetails job={j} /> : undefined}
+          detailsLabel={`Failure details of ${j.title}`}
+        />
+      ))}
+    </StackedList>
+  )
+}
+
+function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
   const [open, setOpen] = useState<Set<number>>(new Set())
   const columns = 6
   return (
-    <Table className="min-w-4xl table-fixed">
+    <Table aria-label={label} className="min-w-4xl table-fixed">
       <TableHeader className="bg-muted">
         <TableRow>
           <TableHead>Video</TableHead>
@@ -333,7 +420,7 @@ function EncodeJobsTable({
         )}
         {jobs.map((j) => {
           // A click on a failed row opens its reason and log_tail below it.
-          const expandable = j.state === "failed" && j.reason !== null
+          const expandable = hasFailureReason(j)
           const expanded = expandable && open.has(j.id)
           function toggle(e: MouseEvent) {
             if ((e.target as HTMLElement).closest("a, button")) return
@@ -349,13 +436,7 @@ function EncodeJobsTable({
                 onClick={expandable ? toggle : undefined}
               >
                 <TableCell className="w-full max-w-0 min-w-48">
-                  <Link
-                    className="block truncate hover:underline"
-                    title={j.title}
-                    to={`/videos/${encodeURIComponent(j.video_id)}`}
-                  >
-                    {j.title}
-                  </Link>
+                  <JobLink job={j} className="block truncate hover:underline" />
                 </TableCell>
                 <TableCell>
                   <Badge
@@ -370,7 +451,7 @@ function EncodeJobsTable({
                   )}
                 </TableCell>
                 <TableCell className="truncate tabular-nums">
-                  {formatBytes(j.source_size)} &rarr; {formatBytes(j.result_size)}
+                  <JobSizes job={j} />
                 </TableCell>
                 <TableCell className="truncate tabular-nums">
                   <Clock iso={j.created_at} />
@@ -378,49 +459,16 @@ function EncodeJobsTable({
                 <TableCell className="truncate tabular-nums">
                   <Clock iso={j.finished_at} />
                 </TableCell>
-                <TableCell className="text-right">
-                  {j.state === "queued" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => onCancel(j.id)}
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                  {j.state === "failed" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => onRequeue(j.id)}
-                    >
-                      Requeue
-                    </Button>
-                  )}
-                  {j.state === "failed" && !j.dismissed && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="ml-2"
-                      disabled={busy}
-                      onClick={() => onDismiss(j.id)}
-                    >
-                      Dismiss
-                    </Button>
-                  )}
+                <TableCell>
+                  <div className="flex justify-end gap-2">
+                    <JobButtons job={j} {...actions} />
+                  </div>
                 </TableCell>
               </TableRow>
               {expanded && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={columns} className="max-w-0 whitespace-normal">
-                    <p className="mb-1 text-sm font-medium">{j.reason}</p>
-                    {j.log_tail && (
-                      <pre className="max-h-60 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap break-all">
-                        {j.log_tail}
-                      </pre>
-                    )}
+                    <FailureDetails job={j} />
                   </TableCell>
                 </TableRow>
               )}
@@ -490,7 +538,8 @@ export function EncodePage() {
         <QueryState query={encode}>
           {(data) => (
             <>
-              <EncodeJobsTable
+              <EncodeJobs
+                label="Waiting"
                 jobs={data.waiting.items}
                 empty="No job waits."
                 busy={busy}
@@ -513,7 +562,8 @@ export function EncodePage() {
         <QueryState query={encode}>
           {(data) => (
             <>
-              <EncodeJobsTable
+              <EncodeJobs
+                label="Finished"
                 jobs={data.finished.items}
                 empty="No finished job."
                 busy={busy}
