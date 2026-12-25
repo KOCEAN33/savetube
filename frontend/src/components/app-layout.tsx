@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, Outlet, useRouteError, useSearchParams } from "react-router"
 
@@ -9,10 +9,12 @@ import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { api, ApiError, AUTH_ERROR_PARAM } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
+import { getSidebarOpen, setSidebarOpen } from "@/lib/sidebar"
 
 export function AppLayout() {
   const me = useQuery({ queryKey: queryKeys.me(), queryFn: api.me })
   const [search, setSearch] = useSearchParams()
+  const [sidebarOpen, setOpen] = useState(getSidebarOpen)
   const signedIn = me.isSuccess
 
   // A repeated callback after a successful login lands here signed in, with an
@@ -30,6 +32,11 @@ export function AppLayout() {
 
   return (
     <SidebarProvider
+      open={sidebarOpen}
+      onOpenChange={(open) => {
+        setSidebarOpen(open)
+        setOpen(open)
+      }}
       style={
         {
           "--sidebar-width": "calc(var(--spacing) * 72)",
