@@ -18,6 +18,7 @@ import {
 import { usePageParam } from "@/hooks/use-page-param"
 import { api, mutations, type Job, type JobState } from "@/lib/api"
 import { DOWNLOAD_KINDS, FINISHED_JOB_STATES, JOB_PAGE } from "@/lib/constants"
+import { shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { refetchMs } from "@/lib/refetch"
 
@@ -78,6 +79,7 @@ export function DownloadsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: refetchMs(busy),
   })
+  const queuedShown = shownData(queued)
 
   // A filter change starts the finished list over at its first page.
   function update(key: string, value: string | undefined) {
@@ -106,7 +108,7 @@ export function DownloadsPage() {
         </QueryState>
       </PageSection>
       <PageSection
-        title={`Queued${queued.data ? ` (${queued.data.total})` : ""}, next first`}
+        title={`Queued${queuedShown ? ` (${queuedShown.total})` : ""}, next first`}
       >
         <QueryState query={queued}>
           {(page) => (

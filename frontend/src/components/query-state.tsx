@@ -18,9 +18,9 @@ export function QueryState<T>({
   // The size of the loading placeholder.
   className?: string
 }) {
-  if (query.data !== undefined) return <>{children(query.data)}</>
   if (loadFailed(query)) return null
-  return <Skeleton className={cn("w-full", className)} />
+  if (query.data === undefined) return <Skeleton className={cn("w-full", className)} />
+  return <>{children(query.data)}</>
 }
 
 // The error of something the user did, next to it.

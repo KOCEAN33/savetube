@@ -1,4 +1,4 @@
-import type { QueryKey, QueryState } from "@tanstack/react-query"
+import type { FetchStatus, QueryKey, QueryState } from "@tanstack/react-query"
 
 import { ApiError } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
@@ -40,20 +40,31 @@ export function isPermanent(error: unknown): boolean {
   return error instanceof ApiError && error.status < 500
 }
 
-// True from the first failure until the first answer. TanStack Query sets a query
-// without data back to pending on every new try, so its status alone would show
-// the page as loading again.
-export function loadFailed(query: { data: unknown; errorUpdateCount: number }): boolean {
-  return query.data === undefined && query.errorUpdateCount > 0
+interface LoadResult<T> {
+  data: T | undefined
+  errorUpdateCount: number
+  fetchStatus: FetchStatus
+  isPlaceholderData?: boolean
+}
+
+// True from the first failure until the first answer, and while an offline browser
+// holds the request back. TanStack Query sets a query without data back to pending
+// on every new try, so its status alone would show the page as loading again, or
+// show the previous page's rows, which stand in as placeholder data.
+export function loadFailed(query: LoadResult<unknown>): boolean {
+  if (query.data !== undefined && !query.isPlaceholderData) return false
+  return query.errorUpdateCount > 0 || query.fetchStatus === "paused"
+}
+
+// The data a page may show, for a count outside QueryState.
+export function shownData<T>(query: LoadResult<T>): T | undefined {
+  return loadFailed(query) ? undefined : query.data
 }
 
 // The refetch interval of a query that does not poll: only while its load fails.
 export function retryFailedMs(query: {
-  queryKey: QueryKey
   state: Pick<QueryState, "status" | "error">
 }): number | false {
   const { status, error } = query.state
-  return status === "error" && !isPermanent(error) && loadLabel(query.queryKey) !== null
-    ? IDLE_REFETCH_MS
-    : false
+  return status === "error" && !isPermanent(error) ? IDLE_REFETCH_MS : false
 }

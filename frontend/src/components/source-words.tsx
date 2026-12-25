@@ -15,6 +15,7 @@ import {
   type TitleWord,
   type TitleWords,
 } from "@/lib/api"
+import { isPermanent, loadFailed, shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { MAX_WORD_LENGTH, MAX_WORDS, addWord, type WordList } from "@/lib/words"
 
@@ -248,7 +249,7 @@ export function TitlePreview({ sourceId, words }: { sourceId: number; words: Tit
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">
-        Preview{preview.isFetching && preview.data ? " (updating)" : ""}
+        Preview{preview.isFetching && shownData(preview) ? " (updating)" : ""}
       </span>
       <QueryState query={preview} className="h-24">
         {content}
@@ -278,8 +279,15 @@ export function TitlesPreview({
 
   if (titles.length === 0)
     return <p className="text-xs text-muted-foreground">No titles to preview.</p>
-  if (preview.isPending) return <Skeleton className="h-48 w-full" />
-  if (preview.isError) return <ErrorBox error={preview.error} />
+  if (loadFailed(preview)) {
+    if (preview.error && isPermanent(preview.error)) return <ErrorBox error={preview.error} />
+    return (
+      <p className="text-sm text-muted-foreground">
+        Could not load the title preview. Trying again automatically.
+      </p>
+    )
+  }
+  if (preview.data === undefined) return <Skeleton className="h-48 w-full" />
   const kept = preview.data.filter((t) => t.kept)
   const skipped = preview.data.filter((t) => !t.kept)
   return (

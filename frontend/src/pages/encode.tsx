@@ -43,6 +43,7 @@ import {
 } from "@/lib/api"
 import { IDLE_REFETCH_MS, JOB_PAGE } from "@/lib/constants"
 import { formatBytes, formatCount } from "@/lib/format"
+import { shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 
 function encodeStateVariant(state: EncodeState) {
@@ -499,6 +500,7 @@ export function EncodePage() {
     placeholderData: keepPreviousData,
     refetchInterval: IDLE_REFETCH_MS,
   })
+  const shown = shownData(encode)
   // Every route answers with the pages shown, so the answer replaces them.
   const onSuccess = (updated: Encode) => queryClient.setQueryData(key, updated)
   const save = useMutation({
@@ -533,7 +535,7 @@ export function EncodePage() {
         <QueryState query={encode}>{(data) => <SummaryStats summary={data.summary} />}</QueryState>
       </PageSection>
       <PageSection
-        title={`Waiting${encode.data ? ` (${encode.data.waiting.total})` : ""}, oldest first`}
+        title={`Waiting${shown ? ` (${shown.waiting.total})` : ""}, oldest first`}
       >
         <QueryState query={encode}>
           {(data) => (

@@ -7,6 +7,7 @@ import { QueryState } from "@/components/query-state"
 import { usePageParam } from "@/hooks/use-page-param"
 import { api } from "@/lib/api"
 import { DOWNLOAD_KINDS, FINISHED_JOB_STATES, JOB_PAGE } from "@/lib/constants"
+import { shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { refetchMs } from "@/lib/refetch"
 
@@ -48,6 +49,7 @@ export function ChannelJobs({ channelId }: { channelId: string }) {
     placeholderData: keepPreviousData,
     refetchInterval: refetchMs(busy),
   })
+  const queuedShown = shownData(queued)
 
   return (
     <div className="flex flex-col">
@@ -66,7 +68,7 @@ export function ChannelJobs({ channelId }: { channelId: string }) {
         }
       </QueryState>
       <h3 className="border-y bg-muted px-3 py-2 text-sm font-medium">
-        Queued{queued.data ? ` (${queued.data.total})` : ""}, next first
+        Queued{queuedShown ? ` (${queuedShown.total})` : ""}, next first
       </h3>
       <QueryState query={queued}>
         {(page) => (

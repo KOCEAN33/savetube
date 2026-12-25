@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react"
-import { notifyManager, useQueryClient, type QueryCache } from "@tanstack/react-query"
+import { notifyManager, useQueryClient, type Query, type QueryCache } from "@tanstack/react-query"
 
 import { isPermanent, loadFailed, loadLabel } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
@@ -14,6 +14,10 @@ interface Failures {
   refused: string[]
 }
 
+// A poll clears the error of a query without data until its answer, so the last
+// refusal stays here meanwhile.
+const refusals = new WeakMap<Query, string>()
+
 function failures(cache: QueryCache): Failures {
   const missing = new Set<string>()
   const stale = new Set<string>()
@@ -23,7 +27,10 @@ function failures(cache: QueryCache): Failures {
     const label = loadLabel(query.queryKey)
     if (label === null) continue
     const { data, error, status } = query.state
-    if (error && isPermanent(error)) refused.add(`Could not load ${label}: ${error.message}`)
+    if (error && isPermanent(error)) refusals.set(query, error.message)
+    else if (error || data !== undefined) refusals.delete(query)
+    const refusal = refusals.get(query)
+    if (refusal !== undefined) refused.add(`Could not load ${label}: ${refusal}`)
     else if (loadFailed(query.state)) missing.add(label)
     else if (status === "error") stale.add(label)
     // The layout renders only after /api/me answered, so that answer says nothing.

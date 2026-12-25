@@ -139,8 +139,10 @@ function PlaylistPickerDialog({
     queryKey: queryKeys.channelPlaylists(base),
     queryFn: () => api.channelPlaylists(base),
     enabled: open,
-    // A failed listing already took seconds in yt-dlp. A retry triples the wait.
+    // A failed listing already took seconds in yt-dlp. A retry triples the wait, so
+    // only opening the dialog again repeats it.
     retry: false,
+    refetchInterval: false,
   })
   const add = useMutation({
     mutationFn: async () => {
