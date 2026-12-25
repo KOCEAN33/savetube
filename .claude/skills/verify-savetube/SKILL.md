@@ -66,5 +66,6 @@ ls "$RUN/evidence"
 
 - A mutation uses up its seed row: the one retryable job has no `Retry` button after one click. Start a fresh instance to drive the recipe again.
 - `pw uncheck` and `pw check` on a Radix checkbox or switch report "did not change its state" although the click landed. Use `pw click` and read the state back.
+- Chrome 159 started by Playwright quits by itself, with exit code 0, about 30 s after its launch. Put the steps of one proof in one `pw run-code` script that ends sooner, and `pw open` again before the next.
 - Seeded video ids do not exist on YouTube, so a page that shows a thumbnail logs one console error for `i.ytimg.com` with status 404. Any other console error counts.
 - `pw requests` hides media and asset requests. Add `--static` to see `/api/videos/<id>/media`.
