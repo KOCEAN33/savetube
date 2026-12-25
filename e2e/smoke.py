@@ -6,9 +6,10 @@ The manifest comes from `seed.py`. Exits 1 when any check fails.
 Every check opens its page in a fresh browser context and fails on a console
 error, an uncaught page error, an /api response of 400 or more, or an /api
 request that fails for another reason than an abort. A check in `FAILING_API`
-makes the API fail itself, so only its uncaught page errors count. A cross-origin image gets
-a 1x1 PNG, so YouTube thumbnails need no network. Any other cross-origin
-request is aborted and fails the check, because the pages must render offline.
+makes the API or the network fail itself, so its console errors and /api answers
+do not count. A cross-origin image gets a 1x1 PNG, so YouTube thumbnails need no
+network. Any other cross-origin request is aborted and fails the check, because
+the pages must render offline.
 
 The checks target roles, element types, ids, aria-labels, data-slot attributes
 and URL parameters, never copy text. Only the shell checks measure layout.
@@ -368,16 +369,28 @@ def check_narrow(page: Page) -> str:
     channel = f"/channels/{MANIFEST['channel_id']}"
     paths = [*PAGES, channel, f"{channel}?tab=downloads", f"/videos/{MANIFEST['video_id']}"]
     widths = [320, 375, 768, 1280, 2560]
+    sidebar = page.locator("[data-slot=sidebar][data-state]")
     for path in paths:
         page.set_viewport_size({"width": widths[0], "height": 640})
         page.goto(BASE + path)
         pause = page.locator("header").get_by_role("button", name="Pause")
         expect(pause).to_be_visible()
         settle(page)
-        assert in_viewport(page, page.locator("header h1")), f"{path}: title outside"
+        title = page.locator("header h1")
+        assert in_viewport(page, title), f"{path}: title outside"
+        readable = title.evaluate("e => e.clientWidth >= Math.min(e.scrollWidth, 80)")
+        assert readable, f"{path}: title squeezed"
         assert in_viewport(page, pause), f"{path}: pause control outside"
         for width in widths:
             page.set_viewport_size({"width": width, "height": 640})
+            # The desktop sidebar mounts once the page has switched its layout.
+            expect(sidebar).to_have_count(1 if width >= 768 else 0)
+            header = page.locator("header").bounding_box()
+            for block in ["YouTube block until", "members-main-profile refused"]:
+                line = page.locator("p", has_text=block)
+                expect(line).to_be_visible()
+                top = line.bounding_box()["y"]
+                assert top >= header["y"] + header["height"], f"{path}: {block} in the header"
             wide = page.evaluate("document.documentElement.scrollWidth")
             assert wide <= width, f"{path} is {wide} px wide in a {width} px viewport"
     return f"{len(paths)} pages at {widths}"
@@ -425,6 +438,38 @@ def check_titles(page: Page) -> str:
     return ", ".join(titles.values())
 
 
+ENCODE_JOB = {
+    "id": 1,
+    "video_id": MANIFEST["video_id"],
+    "title": LONG_NAME,
+    "state": "failed",
+    "profile": "av1",
+    "source_size": 2_000_000,
+    "result_size": None,
+    "reason": "The encoded file is too short",
+    "log_tail": "last log line",
+    "created_at": "2026-10-01T00:00:00Z",
+    "finished_at": "2026-10-01T01:00:00Z",
+    "dismissed": False,
+}
+QUEUED_JOB = {**ENCODE_JOB, "id": 2, "state": "queued", "reason": None, "log_tail": None}
+
+
+def encode_pages(body, query):
+    """Both encode lists with 30 jobs, named by their place in the list."""
+
+    def rows(job, name, key):
+        offset = int(query.get(key, ["0"])[0])
+        titles = [{"id": offset + i, "title": f"{name} {offset + i}"} for i in range(10)]
+        return {"total": 30, "items": [{**job, **t} for t in titles]}
+
+    return {
+        **body,
+        "waiting": rows(QUEUED_JOB, "Waiting", "open_offset"),
+        "finished": rows(ENCODE_JOB, "Finished", "finished_offset"),
+    }
+
+
 def check_paging(page: Page) -> str:
     """Page 2 starts at the top of its list, under a header that stays."""
 
@@ -456,7 +501,21 @@ def check_paging(page: Page) -> str:
     expect(first).not_to_be_in_viewport()
     assert in_viewport(page, header), "the column header scrolled away"
     settle(page)
-    return "page 2 starts at its first row, header stays"
+
+    # The second list of a page starts far below the page's own top. A low viewport
+    # puts the list's top above it once the pager is in view.
+    page.set_viewport_size({"width": 1280, "height": 400})
+    patch_api(page, "/api/encode", encode_pages)
+    page.goto(BASE + "/encode")
+    expect(page.get_by_role("link", name="Finished 0", exact=True)).to_be_visible()
+    pages = page.get_by_role("navigation", name="Finished pages")
+    pages.get_by_role("button", name="Next page").click()
+    first = page.get_by_role("link", name="Finished 10", exact=True)
+    expect(first).to_be_visible()
+    assert in_viewport(page, first), "page 2 of the second list does not start at its first row"
+    assert first.bounding_box()["y"] < 200, "page 2 of the second list starts low"
+    settle(page)
+    return "page 2 starts at its first row on both lists, header stays"
 
 
 def fail_api(page: Page, switch: dict[str, bool]) -> None:
@@ -474,19 +533,26 @@ def fail_api(page: Page, switch: dict[str, bool]) -> None:
 def check_load_failure(page: Page) -> str:
     """Every page names a failed load once, and shows no zero, no Retry and no Loading."""
     fail_api(page, {"down": True})
-    paths = [
-        *PAGES,
-        f"/channels/{MANIFEST['channel_id']}",
-        f"/channels/{MANIFEST['channel_id']}?tab=downloads",
-        f"/videos/{MANIFEST['video_id']}",
-    ]
+    # What only the page itself loads, beside the header's and the sidebar's data.
+    paths = {
+        "/": "statistics",
+        "/live": "jobs",
+        "/videos": "videos",
+        "/downloads": "jobs",
+        "/encode": "encode jobs",
+        "/settings": "title words",
+        f"/channels/{MANIFEST['channel_id']}": "sources",
+        f"/channels/{MANIFEST['channel_id']}?tab=downloads": "sources",
+        f"/videos/{MANIFEST['video_id']}": "the video",
+    }
     # Side by side, because each page spends seconds on its quick retries.
     tabs = [page.context.new_page() for _ in paths]
     for path, tab in zip(paths, tabs, strict=True):
         tab.goto(BASE + path)
-    for path, tab in zip(paths, tabs, strict=True):
+    for (path, own), tab in zip(paths.items(), tabs, strict=True):
         notice = tab.locator("[data-slot=load-notice]")
         expect(notice).to_contain_text("channels")
+        expect(notice).to_contain_text(re.compile(rf"(: |, ){own}[,.]"))
         # The slowest query has used up its quick retries.
         expect(tab.locator("main [data-slot=skeleton]")).to_have_count(0)
         expect(tab.get_by_text("Channels", exact=True)).to_be_visible()
@@ -498,8 +564,8 @@ def check_load_failure(page: Page) -> str:
     return f"{len(paths)} pages"
 
 
-def check_recovery(page: Page) -> str:
-    """A page keeps its data through a failed refetch, and a failed page fills by itself."""
+def check_data_kept(page: Page) -> str:
+    """A page keeps its data through a failed refetch."""
     switch = {"down": False}
     fail_api(page, switch)
     notice = page.locator("[data-slot=load-notice]")
@@ -509,7 +575,14 @@ def check_recovery(page: Page) -> str:
     switch["down"] = True
     expect(notice).to_contain_text("jobs")
     expect(row).to_be_visible()
+    return "rows stay beside the notice"
 
+
+def check_recovery(page: Page) -> str:
+    """A failed page fills by itself."""
+    switch = {"down": True}
+    fail_api(page, switch)
+    notice = page.locator("[data-slot=load-notice]")
     page.goto(BASE + "/")
     expect(notice).to_contain_text("statistics")
     switch["down"] = False
@@ -517,33 +590,136 @@ def check_recovery(page: Page) -> str:
     expect(notice).to_be_hidden(timeout=20_000)
     expect(page.locator("main [data-slot=card]").nth(2)).to_be_visible()
     expect(page.get_by_text(re.compile(r"^Channels \(\d+\)$"))).to_be_visible()
-    return "data kept, then recovered without a reload"
+    return "recovered without a reload"
+
+
+def check_failed_page(page: Page) -> str:
+    """Through a retry, a page that fails shows no other page's rows, and a refusal stays one."""
+    refused = page.context.new_page()
+    refused.route(
+        lambda url: path_of(url) == "/api/jobs",
+        lambda route: route.fulfill(status=404, json={"detail": "No such list"}),
+    )
+    refused.goto(BASE + "/downloads")
+    refusal = refused.locator("[data-slot=load-notice]")
+    expect(refusal).to_contain_text("jobs: No such list")
+    refused.evaluate(
+        """() => {
+            const notice = document.querySelector("[data-slot=load-notice]")
+            window.seen = []
+            new MutationObserver(() => window.seen.push(notice.innerText)).observe(notice, {
+                childList: true, subtree: true, characterData: true,
+            })
+        }"""
+    )
+
+    def answer(route):
+        query = query_of(route.request.url)
+        if query.get("open_offset", ["0"]) != ["0"]:
+            route.fulfill(status=500, json={"detail": "down"})
+            return
+        response = route.fetch()
+        route.fulfill(response=response, json=encode_pages(response.json(), query))
+
+    page.route(lambda url: path_of(url) == "/api/encode", answer)
+    page.goto(BASE + "/encode")
+    rows = page.get_by_role("link", name=re.compile(r"^Waiting \d+$"))
+    count = page.get_by_role("heading", name=re.compile(r"^Waiting \(\d+\)"))
+    expect(rows).to_have_count(10)
+    expect(count).to_be_visible()
+    pages = page.get_by_role("navigation", name="Waiting pages")
+    pages.get_by_role("button", name="Next page").click()
+    expect(page.locator("[data-slot=load-notice]")).to_contain_text("encode jobs")
+    with page.expect_request(lambda r: path_of(r.url) == "/api/encode", timeout=20_000):
+        pass
+    # The quick retries of this try take 3 s, and the page renders it at once.
+    page.wait_for_timeout(500)
+    assert rows.count() == 0, "page 1's rows stand in for the failed page"
+    assert count.count() == 0, "page 1's count stands in for the failed page"
+    seen = refused.evaluate("window.seen")
+    assert not any("Trying again" in text for text in seen), "a refusal reads as a retry"
+    return "no rows of another page, a refusal stays"
+
+
+def check_offline(page: Page) -> str:
+    """A page opened while the browser is offline says so, and fills when it is back."""
+    page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}")
+    notice = page.locator("[data-slot=load-notice]")
+    settle(page)
+    page.context.set_offline(True)
+    page.get_by_role("link", name="E2E Other").first.click()
+    expect(notice).to_contain_text("videos")
+    expect(page.locator("main [data-slot=skeleton]")).to_have_count(0)
+    page.context.set_offline(False)
+    expect(notice).to_be_hidden()
+    settle(page)
+    return "named the missing data, then filled"
+
+
+def check_add_channel(page: Page) -> str:
+    """On a phone, a failed title preview retries by itself, and the added channel shows."""
+    entry = {"id": "fake0000001", "title": "Scanned title"}
+    scan = {
+        "url": "https://www.youtube.com/@e2e",
+        "channel_id": "UCfake",
+        "handle": "@e2e",
+        "name": "Scanned channel",
+        "avatar_url": None,
+        "tabs": {"videos": [entry], "shorts": None, "streams": None},
+        "playlists": [],
+        "memberships": [],
+        "suggestions": [],
+    }
+    previews = {"down": True}
+
+    def preview(route):
+        if previews["down"]:
+            route.fulfill(status=500, json={"detail": "down"})
+        else:
+            route.fulfill(json=[{"title": entry["title"], "kept": True}])
+
+    def create(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        channels = page.request.get(BASE + "/api/channels").json()
+        added = next(c for c in channels if c["id"] == MANIFEST["channel_id"])
+        route.fulfill(status=201, json={**added, "sources": []})
+
+    page.route(lambda url: path_of(url) == "/api/channel-scan", lambda r: r.fulfill(json=scan))
+    page.route(lambda url: path_of(url) == "/api/title-preview", preview)
+    page.route(lambda url: path_of(url) == "/api/channels", create)
+    page.set_viewport_size({"width": 375, "height": 720})
+    page.goto(BASE + "/")
+    page.get_by_role("button", name="Toggle Sidebar").click()
+    page.get_by_role("button", name="Add channel").click()
+    dialog = page.get_by_role("dialog", name="Add channel")
+    dialog.get_by_role("textbox", name="Channel URL").fill(scan["url"])
+    dialog.get_by_role("button", name="Scan", exact=True).click()
+    step = dialog.get_by_role("button", name="Next", exact=True)
+    step.click()
+    step.click()
+    expect(dialog.get_by_text("Could not load the title preview")).to_be_visible()
+    previews["down"] = False
+    # Longer than the 15 s between two tries.
+    expect(dialog.get_by_text("Kept (1)")).to_be_visible(timeout=20_000)
+    step.click()
+    dialog.get_by_role("button", name="Save and start downloads").click()
+    expect(page).to_have_url(f"{BASE}/channels/{MANIFEST['channel_id']}")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    settle(page)
+    return "preview retried, sidebar closed on the added channel"
 
 
 def check_stacked_rows(page: Page) -> str:
     """A phone shows the Encode lists as rows, a failed one with its details behind a button."""
-    job = {
-        "id": 1,
-        "video_id": MANIFEST["video_id"],
-        "title": LONG_NAME,
-        "state": "failed",
-        "profile": "av1",
-        "source_size": 2_000_000,
-        "result_size": None,
-        "reason": "The encoded file is too short",
-        "log_tail": "last log line",
-        "created_at": "2026-10-01T00:00:00Z",
-        "finished_at": "2026-10-01T01:00:00Z",
-        "dismissed": False,
-    }
-    queued = {**job, "id": 2, "state": "queued", "reason": None, "log_tail": None}
     patch_api(
         page,
         "/api/encode",
         lambda body, _: {
             **body,
-            "waiting": {"total": 1, "items": [queued]},
-            "finished": {"total": 1, "items": [job]},
+            "waiting": {"total": 1, "items": [QUEUED_JOB]},
+            "finished": {"total": 1, "items": [ENCODE_JOB]},
         },
     )
     page.set_viewport_size({"width": 320, "height": 640})
@@ -557,11 +733,11 @@ def check_stacked_rows(page: Page) -> str:
     expect(failed.get_by_role("button", name="Requeue")).to_be_visible()
     details = failed.locator("button[aria-expanded]")
     expect(details).to_have_attribute("aria-expanded", "false")
-    expect(failed.get_by_text(job["log_tail"])).to_have_count(0)
+    expect(failed.get_by_text(ENCODE_JOB["log_tail"])).to_have_count(0)
     details.focus()
     page.keyboard.press("Enter")
     expect(details).to_have_attribute("aria-expanded", "true")
-    expect(failed.get_by_text(job["log_tail"])).to_be_visible()
+    expect(failed.get_by_text(ENCODE_JOB["log_tail"])).to_be_visible()
     settle(page)
     page.set_viewport_size({"width": 1280, "height": 720})
     expect(page.get_by_role("table")).to_have_count(2)
@@ -583,11 +759,22 @@ CHECKS = [
     ("Titles", check_titles),
     ("Paging", check_paging),
     ("Load failure", check_load_failure),
+    ("Data kept", check_data_kept),
     ("Recovery", check_recovery),
+    ("Failed page", check_failed_page),
+    ("Offline", check_offline),
+    ("Add channel", check_add_channel),
     ("Stacked rows", check_stacked_rows),
 ]
-# These make the API fail on purpose, so its errors are no problem there.
-FAILING_API = {check_load_failure, check_recovery}
+# These make the API or the network fail on purpose, so errors are no problem there.
+FAILING_API = {
+    check_load_failure,
+    check_data_kept,
+    check_recovery,
+    check_failed_page,
+    check_offline,
+    check_add_channel,
+}
 
 
 def run(playwright, name, check) -> bool:
@@ -606,8 +793,8 @@ def run(playwright, name, check) -> bool:
             route.abort()
 
     context.route(lambda url: not url.startswith(BASE + "/"), outside)
-    page = context.new_page()
-    page.on(
+    # On the context, so the pages a check opens beside its first one count too.
+    context.on(
         "console",
         lambda m: (
             m.type == "error"
@@ -615,8 +802,8 @@ def run(playwright, name, check) -> bool:
             and problems.append(f"console error: {m.text} at {m.location}")
         ),
     )
-    page.on("pageerror", lambda e: problems.append(f"page error: {e}"))
-    page.on(
+    context.on("weberror", lambda e: problems.append(f"page error: {e.error}"))
+    context.on(
         "response",
         lambda r: (
             is_api(r.url)
@@ -625,7 +812,7 @@ def run(playwright, name, check) -> bool:
             and problems.append(f"api {r.request.method} {r.url} -> {r.status}")
         ),
     )
-    page.on(
+    context.on(
         "requestfailed",
         lambda r: (
             is_api(r.url)
@@ -633,6 +820,7 @@ def run(playwright, name, check) -> bool:
             and problems.append(f"api {r.method} {r.url} failed: {r.failure}")
         ),
     )
+    page = context.new_page()
     detail = ""
     try:
         detail = check(page)
