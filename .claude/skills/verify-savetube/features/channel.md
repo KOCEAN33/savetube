@@ -30,7 +30,7 @@ Preconditions:
 - A fresh seed: "E2E Main" queues new videos, has no date cutoff, and stores "Playable smoke video".
 - A browser session is open: `pw open "$base/" --browser=chrome`, then `pw resize 1280 900`.
 
-- **Sidebar entry.** Choose `E2E Main`. Run `pw click "role=link[name=/^E2E Main/]"`. The page URL holds `/channels/`, and the last two tabs are `Downloads` and `Settings`.
+- **Sidebar entry.** Choose `E2E Main`. Run `pw click "role=link[name='E E2E Main']"`. The page URL holds `/channels/`, and the last two tabs are `Downloads` and `Settings`.
 - **Search.** Type into `Search Videos`. Run `pw click "role=searchbox[name='Search Videos']"` and `pw type "playable"`. Without Enter the page URL ends in `q=playable` and the one row is "Playable smoke video".
 - **Back from a video.** Open the row and go back. Run `pw click "main a[href='/videos/e2ePlay0001']"` and `pw go-back`. The box holds `playable` and the list still has one row.
 - **Another tab.** Choose `Shorts`. Run `pw click "role=radio[name=/^Shorts/]"`. The page URL ends in `tab=shorts` and the box is empty.
