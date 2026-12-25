@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon } from "lucide-react"
 import { Link, useNavigate, useSearchParams } from "react-router"
@@ -210,13 +211,15 @@ function QualityMenu({
   onChange: (key: FilterGroup["key"], value: string | undefined) => void
 }) {
   const chosen = QUALITY.flatMap((g) => g.options.filter(([v]) => v === value[g.key]))
+  const label = ["Quality", chosen.map(([, name]) => name).join(", ")].filter(Boolean).join(": ")
+  // The label the menu opened with, null while it is closed. A label that grows under
+  // an open menu would move the menu away from the pointer.
+  const [openLabel, setOpenLabel] = useState<string | null>(null)
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => setOpenLabel(open ? label : null)}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="max-w-full text-sm font-normal">
-          <span className="truncate">
-            Quality{chosen.length > 0 && `: ${chosen.map(([, label]) => label).join(", ")}`}
-          </span>
+          <span className="truncate">{openLabel ?? label}</span>
           <ChevronDownIcon className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -229,9 +232,9 @@ function QualityMenu({
             onValueChange={(v) => onChange(g.key, v === ALL ? undefined : v)}
           >
             <DropdownMenuLabel>{g.label}</DropdownMenuLabel>
-            {[[ALL, g.all], ...g.options].map(([v, label]) => (
+            {[[ALL, g.all], ...g.options].map(([v, name]) => (
               <DropdownMenuRadioItem key={v} value={v} onSelect={(e) => e.preventDefault()}>
-                {label}
+                {name}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
