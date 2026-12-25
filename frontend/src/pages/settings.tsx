@@ -1,13 +1,12 @@
-import { useState, type FormEvent } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router"
 
 import { Clock } from "@/components/clock"
-import { DownloadPauseToggle } from "@/components/download-pause"
-import { ErrorBox, Page, PageSection, QueryState } from "@/components/query-state"
+import { Page, PageSection, QueryState } from "@/components/query-state"
+import { SettingsForm } from "@/components/settings-form"
 import { WordListEditor } from "@/components/source-words"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -47,7 +46,7 @@ const SUBTITLES_OFF = "__off__"
 const SUBTITLES_OTHER = "__other__"
 
 interface FormState {
-  max_concurrent: number
+  max_concurrent: string
   rate_mb: string
   window_start: string
   window_end: string
@@ -58,7 +57,7 @@ interface FormState {
 
 function toForm(s: DownloadSettings): FormState {
   return {
-    max_concurrent: s.max_concurrent,
+    max_concurrent: String(s.max_concurrent),
     rate_mb: s.rate_limit_bytes === null ? "" : String(s.rate_limit_bytes / BYTES_PER_MB),
     window_start: s.window_start ?? "",
     window_end: s.window_end ?? "",
@@ -70,12 +69,13 @@ function toForm(s: DownloadSettings): FormState {
 
 // Returns the request body, or the message for the first rule the form breaks.
 function toBody(f: FormState): DownloadSettingsIn | string {
-  if (!Number.isInteger(f.max_concurrent) || f.max_concurrent < 1 || f.max_concurrent > 10)
-    return "Max concurrent downloads must be 1 to 10."
+  const max_concurrent = Number(f.max_concurrent)
+  if (!Number.isInteger(max_concurrent) || max_concurrent < 1 || max_concurrent > 10)
+    return "Downloads at once must be 1 to 10."
   let rate: number | null = null
   if (f.rate_mb.trim() !== "") {
     const mb = Number(f.rate_mb)
-    if (!Number.isFinite(mb) || mb <= 0) return "Rate limit must be a positive number, or empty."
+    if (!Number.isFinite(mb) || mb <= 0) return "Speed per download must be a positive number, or empty."
     rate = Math.max(1, Math.round(mb * BYTES_PER_MB))
   }
   const start = f.window_start || null
@@ -88,10 +88,10 @@ function toBody(f: FormState): DownloadSettingsIn | string {
   if (f.daily_limit.trim() !== "") {
     daily = Number(f.daily_limit)
     if (!Number.isInteger(daily) || daily < 1)
-      return "Daily limit must be a whole number of at least 1, or empty."
+      return "Downloads per day must be a whole number of at least 1, or empty."
   }
   return {
-    max_concurrent: f.max_concurrent,
+    max_concurrent,
     rate_limit_bytes: rate,
     window_start: start,
     window_end: end,
@@ -101,6 +101,34 @@ function toBody(f: FormState): DownloadSettingsIn | string {
   }
 }
 
+// One setting: its name and a hint, then its control, side by side where the width allows.
+function SettingRow({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: string
+  // The control's id. Leave out where the row holds several controls.
+  htmlFor?: string
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="grid gap-2 p-4 @2xl/main:grid-cols-[17.5rem_minmax(0,1fr)] @2xl/main:gap-8">
+      <div className="flex flex-col gap-1">
+        {htmlFor ? (
+          <Label htmlFor={htmlFor}>{label}</Label>
+        ) : (
+          <span className="text-sm leading-none font-medium">{label}</span>
+        )}
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
+    </div>
+  )
+}
+
 function DownloadSettingsForm({
   settings,
   profiles,
@@ -108,199 +136,164 @@ function DownloadSettingsForm({
   settings: DownloadSettings
   profiles: CookieProfile[]
 }) {
-  const queryClient = useQueryClient()
-  const [form, setForm] = useState(() => toForm(settings))
-  const [invalid, setInvalid] = useState<string | null>(null)
-  const save = useMutation({
-    mutationFn: mutations.replaceDownloadSettings,
-    onSuccess: (updated) => queryClient.setQueryData(queryKeys.downloadSettings(), updated),
-  })
-
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    const body = toBody(form)
-    if (typeof body === "string") {
-      setInvalid(body)
-      return
-    }
-    setInvalid(null)
-    save.mutate(body)
-  }
-
+  const today =
+    settings.daily_limit === null
+      ? `${settings.downloaded_today} today`
+      : `${settings.downloaded_today} of ${settings.daily_limit} today`
   return (
-    <form onSubmit={submit} className="flex max-w-md flex-col gap-4 p-4">
-      <p className="text-sm text-muted-foreground">
-        These limits apply to archive downloads only. Live recordings ignore them.
-      </p>
-      <div className="flex flex-col items-start gap-2">
-        <Label>Pause</Label>
-        <p className="text-xs text-muted-foreground">
-          A pause stops running downloads and starts no new one until you resume. The page header
-          holds the same switch.
-        </p>
-        <DownloadPauseToggle />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="dl-concurrent">Max concurrent downloads</Label>
-        <Input
-          id="dl-concurrent"
-          type="number"
-          min={1}
-          max={10}
-          required
-          value={form.max_concurrent}
-          onChange={(e) => setForm({ ...form, max_concurrent: Number(e.target.value) })}
-        />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="dl-rate">Rate limit (MB/s)</Label>
-        <p className="text-xs text-muted-foreground">
-          Per download: three downloads at once can use three times this rate. Empty means no limit.
-        </p>
-        <Input
-          id="dl-rate"
-          type="number"
-          min={0}
-          step="any"
-          placeholder="unlimited"
-          value={form.rate_mb}
-          onChange={(e) => setForm({ ...form, rate_mb: e.target.value })}
-        />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="dl-daily">Daily limit (downloads per day, {settings.timezone})</Label>
-        <p className="text-xs text-muted-foreground">
-          Successful downloads since 00:00, plus running ones. A download still running when the
-          limit is reached finishes. Empty means no limit.
-        </p>
-        <Input
-          id="dl-daily"
-          type="number"
-          min={1}
-          step={1}
-          placeholder="unlimited"
-          value={form.daily_limit}
-          onChange={(e) => setForm({ ...form, daily_limit: e.target.value })}
-        />
-        <p className="text-xs text-muted-foreground">
-          {settings.downloaded_today}
-          {settings.daily_limit === null ? "" : ` / ${settings.daily_limit}`} today
-        </p>
-      </div>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Daily download window ({settings.timezone})</legend>
-        <p className="text-xs text-muted-foreground">
-          Downloads start only inside the window while it is on. A download still running at the
-          window end finishes. Off keeps the times and allows any time. The window may cross
-          midnight.
-        </p>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="dl-window-enabled"
-            checked={form.window_enabled}
-            onCheckedChange={(on) => setForm({ ...form, window_enabled: on === true })}
-          />
-          <Label htmlFor="dl-window-enabled">Use the window</Label>
+    <SettingsForm
+      stored={toForm(settings)}
+      toBody={toBody}
+      save={mutations.replaceDownloadSettings}
+      queryKey={queryKeys.downloadSettings()}
+    >
+      {(form, change) => (
+        <div className="divide-y">
+          <SettingRow label="Downloads at once" htmlFor="dl-concurrent">
+            <Input
+              id="dl-concurrent"
+              type="number"
+              min={1}
+              max={10}
+              required
+              className="w-60 max-w-full"
+              value={form.max_concurrent}
+              onChange={(e) => change({ max_concurrent: e.target.value })}
+            />
+          </SettingRow>
+          <SettingRow label="Speed per download" htmlFor="dl-rate" hint="Empty means no limit">
+            <div className="relative w-60 max-w-full">
+              <Input
+                id="dl-rate"
+                type="number"
+                min={0}
+                step="any"
+                placeholder="unlimited"
+                className="pr-14"
+                aria-describedby="dl-rate-unit"
+                value={form.rate_mb}
+                onChange={(e) => change({ rate_mb: e.target.value })}
+              />
+              <span
+                id="dl-rate-unit"
+                className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-muted-foreground"
+              >
+                MB/s
+              </span>
+            </div>
+          </SettingRow>
+          <SettingRow label="Downloads per day" htmlFor="dl-daily" hint={today}>
+            <Input
+              id="dl-daily"
+              type="number"
+              min={1}
+              step={1}
+              placeholder="unlimited"
+              className="w-60 max-w-full"
+              value={form.daily_limit}
+              onChange={(e) => change({ daily_limit: e.target.value })}
+            />
+          </SettingRow>
+          <SettingRow
+            label={`Download window (${settings.timezone})`}
+            hint="Downloads start only inside the window, which may cross midnight. A running download finishes. Live recordings ignore the window and the limits above."
+          >
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="dl-window-enabled"
+                checked={form.window_enabled}
+                onCheckedChange={(on) => change({ window_enabled: on === true })}
+              />
+              <Label htmlFor="dl-window-enabled">Use the window</Label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label="Window start"
+                type="time"
+                className="max-w-40 min-w-34 flex-1"
+                value={form.window_start}
+                onChange={(e) => change({ window_start: e.target.value })}
+              />
+              <span className="text-sm">to</span>
+              <Input
+                aria-label="Window end"
+                type="time"
+                className="max-w-40 min-w-34 flex-1"
+                value={form.window_end}
+                onChange={(e) => change({ window_end: e.target.value })}
+              />
+            </div>
+          </SettingRow>
+          <SettingRow
+            label="General cookie profile"
+            htmlFor="dl-cookie-profile"
+            hint="For every poll, live check and download that is not members-only. Use a throwaway account: a bot check costs that account at worst. Members-only videos use a profile whose membership a check confirmed."
+          >
+            <Select
+              value={form.cookie_profile ?? NO_PROFILE}
+              onValueChange={(v) => change({ cookie_profile: v === NO_PROFILE ? null : v })}
+            >
+              <SelectTrigger id="dl-cookie-profile" className="w-96 max-w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_PROFILE}>None (cookie-free)</SelectItem>
+                {profiles.map((p) => (
+                  <SelectItem key={p.name} value={p.name}>
+                    {profileLabel(p.name, profiles)}
+                  </SelectItem>
+                ))}
+                {form.cookie_profile !== null &&
+                  !profiles.some((p) => p.name === form.cookie_profile) && (
+                    <SelectItem value={form.cookie_profile}>{form.cookie_profile} (missing)</SelectItem>
+                  )}
+              </SelectContent>
+            </Select>
+          </SettingRow>
         </div>
-        <div className="flex items-center gap-2">
-          <Input
-            aria-label="Window start"
-            type="time"
-            value={form.window_start}
-            onChange={(e) => setForm({ ...form, window_start: e.target.value })}
-          />
-          <span>to</span>
-          <Input
-            aria-label="Window end"
-            type="time"
-            value={form.window_end}
-            onChange={(e) => setForm({ ...form, window_end: e.target.value })}
-          />
-        </div>
-      </fieldset>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="dl-cookie-profile">General cookie profile</Label>
-        <p className="text-xs text-muted-foreground">
-          Every poll, live check and download that is not members-only uses this profile. Use a
-          throwaway account: a bot check costs that account at worst. Members-only videos use a
-          profile whose membership a check confirmed, whatever this choice.
-        </p>
-        <Select
-          value={form.cookie_profile ?? NO_PROFILE}
-          onValueChange={(v) => setForm({ ...form, cookie_profile: v === NO_PROFILE ? null : v })}
-        >
-          <SelectTrigger id="dl-cookie-profile" className="w-96 max-w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_PROFILE}>None (cookie-free)</SelectItem>
-            {profiles.map((p) => (
-              <SelectItem key={p.name} value={p.name}>
-                {profileLabel(p.name, profiles)}
-              </SelectItem>
-            ))}
-            {form.cookie_profile !== null &&
-              !profiles.some((p) => p.name === form.cookie_profile) && (
-                <SelectItem value={form.cookie_profile}>{form.cookie_profile} (missing)</SelectItem>
-              )}
-          </SelectContent>
-        </Select>
-      </div>
-      {invalid && <ErrorBox error={new Error(invalid)} />}
-      {save.isError && <ErrorBox error={save.error} />}
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          Save
-        </Button>
-        {save.isSuccess && <span className="text-xs text-muted-foreground">Saved.</span>}
-      </div>
-    </form>
+      )}
+    </SettingsForm>
   )
 }
 
-function GlobalWordsForm({ initial }: { initial: TitleWords }) {
+function GlobalWordsForm({ stored }: { stored: TitleWords }) {
   const queryClient = useQueryClient()
-  const [words, setWords] = useState(initial)
-  const save = useMutation({
-    mutationFn: mutations.replaceGlobalWords,
-    onSuccess: (updated) => {
-      queryClient.setQueryData(queryKeys.words(), updated)
-      queryClient.invalidateQueries({ queryKey: queryKeys.titlePreviews() })
-    },
-  })
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    save.mutate(words)
+  async function save(words: TitleWords) {
+    const updated = await mutations.replaceGlobalWords(words)
+    void queryClient.invalidateQueries({ queryKey: queryKeys.titlePreviews() })
+    return updated
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 p-4">
-      <p className="text-sm text-muted-foreground">
-        Global words apply to every channel, merged with each channel's and source's own words.
-      </p>
-      <WordListEditor
-        id="global-include"
-        label="Include words"
-        hint={INCLUDE_HINT}
-        words={words.include_words}
-        onChange={(include_words) => setWords({ ...words, include_words })}
-      />
-      <WordListEditor
-        id="global-exclude"
-        label="Exclude words"
-        hint={EXCLUDE_HINT}
-        words={words.exclude_words}
-        onChange={(exclude_words) => setWords({ ...words, exclude_words })}
-      />
-      {save.isError && <ErrorBox error={save.error} />}
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          Save
-        </Button>
-        {save.isSuccess && <span className="text-xs text-muted-foreground">Saved.</span>}
-      </div>
-    </form>
+    <SettingsForm
+      stored={stored}
+      toBody={(words) => words}
+      save={save}
+      queryKey={queryKeys.words()}
+    >
+      {(words, change) => (
+        <div className="flex flex-col gap-4 p-4">
+          <p className="text-sm text-muted-foreground">
+            Global words apply to every channel, merged with each channel's and source's own words.
+          </p>
+          <WordListEditor
+            id="global-include"
+            label="Include words"
+            hint={INCLUDE_HINT}
+            words={words.include_words}
+            onChange={(include_words) => change({ include_words })}
+          />
+          <WordListEditor
+            id="global-exclude"
+            label="Exclude words"
+            hint={EXCLUDE_HINT}
+            words={words.exclude_words}
+            onChange={(exclude_words) => change({ exclude_words })}
+          />
+        </div>
+      )}
+    </SettingsForm>
   )
 }
 
@@ -329,7 +322,7 @@ function SubtitleLangForm() {
           if (v !== SUBTITLES_OTHER) choose(v === SUBTITLES_OFF ? null : v)
         }}
       >
-        <SelectTrigger id="subtitle-lang" className="w-64">
+        <SelectTrigger id="subtitle-lang" className="w-64 max-w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -421,30 +414,23 @@ export function SettingsPage() {
   const channels = useQuery({ queryKey: queryKeys.channels(), queryFn: api.channels })
   return (
     <Page>
-      <PageSection title="Global title words">
-        <QueryState query={words}>{(data) => <GlobalWordsForm initial={data} />}</QueryState>
-      </PageSection>
-      <PageSection title="Playback">
-        <SubtitleLangForm />
-      </PageSection>
-      <PageSection title="Download limits">
-        <QueryState query={settings}>
-          {(data) => (
-            <QueryState query={profiles}>
-              {(list) => <DownloadSettingsForm settings={data} profiles={list} />}
-            </QueryState>
-          )}
-        </QueryState>
-      </PageSection>
-      <PageSection title="Re-encoding">
-        <p className="p-4 text-sm">
-          The{" "}
-          <Link className="underline" to="/encode">
-            Encode
-          </Link>{" "}
-          page holds the re-encoding switch, the profile and the jobs.
-        </p>
-      </PageSection>
+      <div className="flex max-w-3xl flex-col gap-6">
+        <PageSection title="Global title words">
+          <QueryState query={words}>{(data) => <GlobalWordsForm stored={data} />}</QueryState>
+        </PageSection>
+        <PageSection title="Playback">
+          <SubtitleLangForm />
+        </PageSection>
+        <PageSection title="Download limits">
+          <QueryState query={settings}>
+            {(data) => (
+              <QueryState query={profiles}>
+                {(list) => <DownloadSettingsForm settings={data} profiles={list} />}
+              </QueryState>
+            )}
+          </QueryState>
+        </PageSection>
+      </div>
       <PageSection title="Memberships">
         <QueryState query={channels}>
           {(list) => (
