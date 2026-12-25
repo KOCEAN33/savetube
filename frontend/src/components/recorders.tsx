@@ -8,7 +8,7 @@ import { PageSection, QueryState } from "@/components/query-state"
 import { StackedList, StackedRow } from "@/components/stacked-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsStacked } from "@/hooks/use-mobile"
 import { recorderOf, usePods } from "@/hooks/use-pods"
 import { api, type Job, type Pods } from "@/lib/api"
 import { STEP_LABELS } from "@/lib/channel"
@@ -113,7 +113,7 @@ function ScheduledStart({ job }: { job: Job }) {
 
 // Rows, not a table: the record job table below stays the page's one table.
 function ScheduledRows({ jobs }: { jobs: Job[] }) {
-  if (useIsMobile())
+  if (useIsStacked())
     return (
       <StackedList label="Scheduled">
         {jobs.map((j) => (

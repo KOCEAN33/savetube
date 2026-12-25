@@ -1,18 +1,26 @@
 import * as React from "react"
 
 const MOBILE_BREAKPOINT = 768
+// The narrowest window where the widest table fits beside the open sidebar.
+const TABLE_BREAKPOINT = 1280
 
-export function useIsMobile() {
-  const [isMobile, setIsMobile] = React.useState(() => window.innerWidth < MOBILE_BREAKPOINT)
+function useIsBelow(breakpoint: number) {
+  const [isBelow, setIsBelow] = React.useState(() => window.innerWidth < breakpoint)
 
   React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
+    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`)
     const onChange = () => {
-      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT)
+      setIsBelow(window.innerWidth < breakpoint)
     }
     mql.addEventListener("change", onChange)
     return () => mql.removeEventListener("change", onChange)
-  }, [])
+  }, [breakpoint])
 
-  return isMobile
+  return isBelow
 }
+
+export const useIsMobile = () => useIsBelow(MOBILE_BREAKPOINT)
+
+// True while a list shows stacked rows in place of its table, so that its state
+// and actions never sit in a part of the table that is scrolled away.
+export const useIsStacked = () => useIsBelow(TABLE_BREAKPOINT)

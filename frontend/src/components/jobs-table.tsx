@@ -1,4 +1,4 @@
-import { Fragment, useState, type MouseEvent, type ReactNode } from "react"
+import { Fragment, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { Clock } from "@/components/clock"
@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useDismiss } from "@/hooks/use-dismiss"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsStacked } from "@/hooks/use-mobile"
 import { recorderOf } from "@/hooks/use-pods"
 import { mutations, type Job, type JobState, type MissReason, type Pods } from "@/lib/api"
 import { JOB_STATES, jobStateVariant } from "@/lib/channel"
@@ -141,9 +141,9 @@ interface JobRowsProps extends JobListProps {
   details: (job: Job) => ReactNode
 }
 
-// One page of jobs, as a table, or as stacked rows on a phone.
+// One page of jobs, as a table, or as stacked rows where the table does not fit.
 export function JobList(props: JobListProps) {
-  const isMobile = useIsMobile()
+  const isStacked = useIsStacked()
   const queryClient = useQueryClient()
   // Polls skip a video past its attempts for days, so a failure is retried by hand.
   const retry = useMutation({
@@ -151,6 +151,27 @@ export function JobList(props: JobListProps) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs() }),
   })
   const dismiss = useDismiss()
+  const root = useRef<HTMLDivElement>(null)
+  // The button of a finished action is gone, which drops the focus to the page.
+  function refocus(target: HTMLElement | null | undefined) {
+    const at = document.activeElement
+    if (at === document.body || root.current?.contains(at)) target?.focus()
+  }
+  function onDismiss(job: Job, button: HTMLElement) {
+    const openers = [
+      ...(root.current?.querySelectorAll<HTMLElement>("button[aria-expanded]") ?? []),
+    ]
+    const own = openers.findIndex((o) =>
+      document.getElementById(o.getAttribute("aria-controls") ?? "")?.contains(button),
+    )
+    dismiss.mutate([{ kind: job.dismiss_kind, key: String(job.id) }], {
+      onSettled: (_, error) => refocus(error ? openers[own] : (openers[own + 1] ?? root.current)),
+    })
+  }
+  function onRetry(job: Job, button: HTMLElement) {
+    const opener = button.parentElement?.querySelector<HTMLElement>("button[aria-expanded]")
+    retry.mutate(job.id, { onSettled: () => refocus(opener) })
+  }
   const rows: JobRowsProps = {
     ...props,
     retryButton: (j) =>
@@ -159,7 +180,7 @@ export function JobList(props: JobListProps) {
           size="sm"
           variant="outline"
           disabled={retry.isPending}
-          onClick={() => retry.mutate(j.id)}
+          onClick={(e) => onRetry(j, e.currentTarget)}
         >
           Retry now
         </Button>
@@ -169,16 +190,22 @@ export function JobList(props: JobListProps) {
         job={j}
         withChannel={props.withChannel}
         busy={dismiss.isPending}
-        onDismiss={() => dismiss.mutate([{ kind: j.dismiss_kind, key: String(j.id) }])}
+        onDismiss={(button) => onDismiss(j, button)}
       />
     ),
   }
   return (
-    <>
+    <div
+      ref={root}
+      role="group"
+      aria-label={`${props.label} jobs`}
+      tabIndex={-1}
+      className="outline-none"
+    >
       {retry.error && <ErrorBox error={retry.error} />}
       {dismiss.error && <ErrorBox error={dismiss.error} />}
-      {isMobile ? <JobStack {...rows} /> : <JobTable {...rows} />}
-    </>
+      {isStacked ? <JobStack {...rows} /> : <JobTable {...rows} />}
+    </div>
   )
 }
 
@@ -191,7 +218,7 @@ function JobDetails({
   job: Job
   withChannel?: boolean
   busy: boolean
-  onDismiss: () => void
+  onDismiss: (button: HTMLElement) => void
 }) {
   const reason = failureReason(job)
   return (
@@ -213,7 +240,12 @@ function JobDetails({
           <Clock iso={job.finished_at} />
         </span>
         {job.dismissable && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={onDismiss}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={(e) => onDismiss(e.currentTarget)}
+          >
             Dismiss
           </Button>
         )}
@@ -324,7 +356,7 @@ function JobTable({
   }
   return (
     // Fixed widths outside the title, so the queued and finished tables of one
-    // page line up whatever their rows hold. A narrow screen scrolls sideways.
+    // page line up whatever their rows hold.
     <Table
       aria-label={label}
       className={cn("table-fixed", live ? "min-w-4xl" : "min-w-2xl")}

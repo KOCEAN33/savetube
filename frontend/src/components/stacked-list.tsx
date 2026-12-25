@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react"
 
 import { DetailsButton } from "@/components/details-button"
 
-// What a list shows in place of its table while `useIsMobile` is true.
+// What a list shows in place of its table while `useIsStacked` is true.
 export function StackedList({
   label,
   empty,
