@@ -40,9 +40,12 @@ rule:
 const MIN_SENTENCE = 35;
 
 const URL = /\bhttps?:\/\/\S+/g;
+const MIME_TYPE = /\b(?:application|audio|font|image|message|model|multipart|text|video)\/(?:vnd|prs|x)\.[\w.+-]+/g;
 // A relative path with a directory and an extension. An absolute or home path names a place on a
-// machine, not a file of this repository, so it passes.
-const REPO_PATH = /(?<![\w/~.-])(?:\.{1,2}\/)?(?:[\w@.-]+\/)+[\w.-]+\.[A-Za-z]{1,5}\b/;
+// machine, not a file of this repository, so it passes. A route folder may hold `[id]` or `(group)`.
+const REPO_PATH = /(?<![\w/~.-])(?:\.{1,2}\/)?(?:(?:[\w@.-]|\[+[\w.=-]+\]+|\([\w.-]+\))+\/)+[\w.+-]+\.(?:[A-Za-z]{1,5}|svelte)\b/;
+// The inline metadata block of a uv script, which every script has to repeat.
+const SCRIPT_HEADER = /\/\/\/ script .*?\/\/\/(?!\S)/;
 
 const PATH_MESSAGE =
   'A comment cites a file path or a doc section. Name the symbol instead ({@link Name}, [Name], or `name`), or cite an ADR id or an external URL.';
@@ -66,7 +69,7 @@ const strip = (text) =>
     .trim();
 
 function citesPath(comment) {
-  const text = comment.text.replace(URL, '');
+  const text = comment.text.replace(URL, '').replace(MIME_TYPE, '');
   return text.includes('§') || REPO_PATH.test(text) ? PATH_MESSAGE : null;
 }
 
@@ -98,7 +101,7 @@ function blocks(comments) {
 function duplicates(comments) {
   const seen = new Map();
   for (const b of blocks(comments)) {
-    for (const sentence of b.text.split(/(?<=[.!?])\s+/)) {
+    for (const sentence of b.text.replace(SCRIPT_HEADER, '').trim().split(/(?<=[.!?])\s+/)) {
       if (sentence.length < MIN_SENTENCE) continue;
       if (!seen.has(sentence)) seen.set(sentence, []);
       seen.get(sentence).push(b);
