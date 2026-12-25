@@ -137,6 +137,9 @@ interface JobListProps {
 }
 
 interface JobRowsProps extends JobListProps {
+  // The ids of the opened rows.
+  open: Set<number>
+  onToggle: (id: number) => void
   retryButton: (job: Job) => ReactNode
   details: (job: Job) => ReactNode
 }
@@ -151,29 +154,52 @@ export function JobList(props: JobListProps) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs() }),
   })
   const dismiss = useDismiss()
-  const root = useRef<HTMLDivElement>(null)
-  // The button of a finished action is gone, which drops the focus to the page.
-  function refocus(target: HTMLElement | null | undefined) {
-    const at = document.activeElement
-    if (at === document.body || root.current?.contains(at)) target?.focus()
+  // Held here, so a row stays open when the width swaps the layout.
+  const [open, setOpen] = useState<Set<number>>(new Set())
+  function toggle(id: number) {
+    const next = new Set(open)
+    if (!next.delete(id)) next.add(id)
+    setOpen(next)
   }
-  function onDismiss(job: Job, button: HTMLElement) {
+  const root = useRef<HTMLDivElement>(null)
+  // The details buttons of the row that holds `button` and of the row after it.
+  function openersFrom(button: HTMLElement) {
     const openers = [
       ...(root.current?.querySelectorAll<HTMLElement>("button[aria-expanded]") ?? []),
     ]
-    const own = openers.findIndex((o) =>
-      document.getElementById(o.getAttribute("aria-controls") ?? "")?.contains(button),
+    const own = openers.findIndex(
+      (o) =>
+        o.parentElement?.contains(button) ||
+        document.getElementById(o.getAttribute("aria-controls") ?? "")?.contains(button),
     )
+    return { own: openers[own], next: openers[own + 1] }
+  }
+  // A finished action disables or removes its button, which drops the focus to the
+  // page. The first target still in the list takes it, else the list, unless the
+  // user has moved on. React Query renders a refetch in a timeout of its own, so
+  // only a later one sees which rows are left.
+  function refocus(button: HTMLElement, targets: (HTMLElement | undefined)[]) {
+    setTimeout(() => {
+      const at = document.activeElement
+      if (at !== document.body && at !== button) return
+      const target = targets.find((t) => t?.isConnected) ?? root.current
+      target?.focus()
+    })
+  }
+  function onDismiss(job: Job, button: HTMLElement) {
+    const { own, next } = openersFrom(button)
     dismiss.mutate([{ kind: job.dismiss_kind, key: String(job.id) }], {
-      onSettled: (_, error) => refocus(error ? openers[own] : (openers[own + 1] ?? root.current)),
+      onSettled: (_, error) => refocus(button, error ? [own, next] : [next]),
     })
   }
   function onRetry(job: Job, button: HTMLElement) {
-    const opener = button.parentElement?.querySelector<HTMLElement>("button[aria-expanded]")
-    retry.mutate(job.id, { onSettled: () => refocus(opener) })
+    const { own, next } = openersFrom(button)
+    retry.mutate(job.id, { onSettled: () => refocus(button, [own, next]) })
   }
   const rows: JobRowsProps = {
     ...props,
+    open,
+    onToggle: toggle,
     retryButton: (j) =>
       j.retry_now && (
         <Button
@@ -304,6 +330,8 @@ function JobStack({
   withChannel,
   pods,
   empty,
+  open,
+  onToggle,
   retryButton,
   details,
 }: JobRowsProps) {
@@ -330,6 +358,8 @@ function JobStack({
             }
             details={hasDetails(j) ? details(j) : undefined}
             detailsLabel={detailsLabel(j)}
+            open={open.has(j.id)}
+            onToggle={() => onToggle(j.id)}
           />
         )
       })}
@@ -344,16 +374,12 @@ function JobTable({
   withChannel,
   pods,
   empty,
+  open,
+  onToggle,
   retryButton,
   details,
 }: JobRowsProps) {
-  const [open, setOpen] = useState<Set<number>>(new Set())
   const columns = live ? 8 : 4
-  function toggle(id: number) {
-    const next = new Set(open)
-    if (!next.delete(id)) next.add(id)
-    setOpen(next)
-  }
   return (
     // Fixed widths outside the title, so the queued and finished tables of one
     // page line up whatever their rows hold.
@@ -395,7 +421,7 @@ function JobTable({
           const next = nextText(j)
           // A click on the row opens it too.
           function onRowClick(e: MouseEvent) {
-            if (!(e.target as HTMLElement).closest("a, button")) toggle(j.id)
+            if (!(e.target as HTMLElement).closest("a, button")) onToggle(j.id)
           }
           return (
             <Fragment key={j.id}>
@@ -443,7 +469,7 @@ function JobTable({
                         label={detailsLabel(j)}
                         open={expanded}
                         controls={detailsId}
-                        onToggle={() => toggle(j.id)}
+                        onToggle={() => onToggle(j.id)}
                       />
                     )}
                   </div>

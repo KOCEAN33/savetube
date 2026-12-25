@@ -34,6 +34,8 @@ export function StackedRow({
   note,
   details,
   detailsLabel,
+  open,
+  onToggle,
 }: {
   title: ReactNode
   state?: ReactNode
@@ -45,9 +47,13 @@ export function StackedRow({
   // Opens under the row through a button that `detailsLabel` names.
   details?: ReactNode
   detailsLabel?: string
+  // Set both to hold the open state outside the row. Without them the row holds it.
+  open?: boolean
+  onToggle?: () => void
 }) {
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const isOpen = open ?? ownOpen
   return (
     <li className="flex flex-col gap-1 p-3">
       <div className="line-clamp-2 font-medium wrap-anywhere">{title}</div>
@@ -63,15 +69,15 @@ export function StackedRow({
           {details && (
             <DetailsButton
               label={detailsLabel}
-              open={open}
+              open={isOpen}
               controls={id}
-              onToggle={() => setOpen(!open)}
+              onToggle={onToggle ?? (() => setOwnOpen(!ownOpen))}
             />
           )}
         </div>
       </div>
       {note && <div className="text-xs text-muted-foreground wrap-anywhere">{note}</div>}
-      {details && open && (
+      {details && isOpen && (
         <div id={id} className="pt-1">
           {details}
         </div>
