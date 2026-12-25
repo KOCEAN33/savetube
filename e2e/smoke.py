@@ -24,6 +24,7 @@ import traceback
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 from playwright.sync_api import Page, expect, sync_playwright
 
@@ -709,10 +710,40 @@ def check_settings(page: Page) -> str:
     ):
         expect(page.locator(control)).to_be_visible()
     settle(page)
-    concurrent = page.locator("#dl-concurrent")
-    new = 4 if concurrent.input_value() == "3" else 3
-    concurrent.fill(str(new))
+    # The header holds the only pause, and the Encode page the re-encoding settings.
+    expect(page.get_by_role("button", name=re.compile("^Pause"))).to_have_count(1)
+    expect(page.get_by_role("heading", name="Re-encoding")).to_have_count(0)
+    concurrent, daily = page.locator("#dl-concurrent"), page.locator("#dl-daily")
     form = page.locator("form").filter(has=concurrent)
+    bar = page.locator("[data-slot=save-bar]")
+    count = bar.get_by_role("status")
+    stored = concurrent.input_value()
+    new = 4 if stored == "3" else 3
+    expect(bar).to_have_count(0)
+    concurrent.fill(str(new))
+    expect(count).to_have_text("1 unsaved change")
+    daily.fill("77")
+    expect(count).to_have_text("2 unsaved changes")
+    concurrent.fill(stored)
+    expect(count).to_have_text("1 unsaved change")
+    bar.get_by_role("button", name="Discard").click()
+    expect(bar).to_have_count(0)
+    expect(daily).not_to_have_value("77")
+    # A word taken out and put back is no change, wherever it lands in the list.
+    words = page.locator("form").filter(has=page.locator("#global-exclude"))
+    first, second = (uuid4().hex for _ in range(2))
+    for word in [first, second]:
+        words.locator("#global-exclude").fill(word)
+        page.keyboard.press("Enter")
+    words.locator("button[type=submit]").click()
+    expect(count).to_have_text("Saved.")
+    words.get_by_role("button", name=f"Remove {first}").click()
+    expect(count).to_have_text("1 unsaved change")
+    words.locator("#global-exclude").fill(first)
+    page.keyboard.press("Enter")
+    expect(bar).to_have_count(0)
+
+    concurrent.fill(str(new))
     with page.expect_response(
         lambda r: (
             path_of(r.url) == "/api/download-settings" and r.request.method == "PUT"
@@ -722,6 +753,33 @@ def check_settings(page: Page) -> str:
     assert 200 <= put.value.status < 300, f"PUT answered {put.value.status}"
     saved = put.value.json()["max_concurrent"]
     assert saved == new, f"PUT saved max_concurrent={saved}, sent {new}"
+    expect(count).to_have_text("Saved.")
+    expect(concurrent).to_have_value(str(new))
+    before = daily.input_value()
+    daily.fill("77")
+    expect(count).to_have_text("1 unsaved change")
+    daily.fill(before)
+    expect(bar).to_have_count(0)
+
+    # What is typed while a save runs stays an edit.
+    held = []
+    page.route(
+        lambda url: path_of(url) == "/api/download-settings",
+        lambda route: (
+            held.append(route) if route.request.method == "PUT" else route.continue_()
+        ),
+    )
+    limit = "56" if before == "55" else "55"
+    daily.fill(limit)
+    form.locator("button[type=submit]").click()
+    expect(form.locator("button[type=submit]")).to_be_disabled()
+    concurrent.fill("9")
+    held[0].continue_()
+    expect(count).to_have_text("1 unsaved change")
+    expect(concurrent).to_have_value("9")
+    expect(daily).to_have_value(limit)
+    page.set_viewport_size({"width": 1920, "height": 900})
+    assert form.bounding_box()["width"] <= 800, "the form spreads over a wide screen"
     settle(page)
     return f"PUT {put.value.status}, max_concurrent={saved}"
 
@@ -732,9 +790,24 @@ def check_encode(page: Page) -> str:
     assert first.value.ok, f"/api/encode answered {first.value.status}"
     switch = page.locator("#encode-enabled")
     expect(switch).to_be_visible()
-    expect(page.locator("#encode-tune")).to_be_visible()
     expect(page.get_by_role("table")).to_have_count(2)
     settle(page)
+    tops = [
+        part.bounding_box()["y"]
+        for part in (
+            page.locator("main dl"),
+            page.get_by_role("table", name="Waiting"),
+            page.get_by_role("table", name="Finished"),
+        )
+    ]
+    assert tops == sorted(tops), f"the summary, the queue and the finished list start at {tops}"
+    tune = page.locator("#encode-tune")
+    expect(tune).to_be_hidden()
+    edit = page.get_by_role("button", name="Edit settings")
+    expect(edit).to_have_attribute("aria-expanded", "false")
+    edit.click()
+    expect(edit).to_have_attribute("aria-expanded", "true")
+    expect(tune).to_be_visible()
     before = switch.get_attribute("aria-checked")
     with page.expect_response(
         lambda r: path_of(r.url) == "/api/encode" and r.request.method == "PUT"
@@ -744,6 +817,138 @@ def check_encode(page: Page) -> str:
     expect(switch).not_to_have_attribute("aria-checked", before or "")
     settle(page)
     return f"PUT {put.value.status}, enabled={put.value.json()['enabled']}"
+
+
+def check_unsaved(page: Page) -> str:
+    """Unsaved settings ask before a link, back, a reload or a closed tab drops them."""
+    ask = page.get_by_role("dialog", name="Leave without saving?")
+    keep = ask.get_by_role("button", name="Keep editing")
+    leave = ask.get_by_role("button", name="Discard and leave")
+
+    def edit_settings():
+        page.locator("#dl-concurrent").fill("7")
+
+    def edit_encode():
+        page.get_by_role("button", name="Edit settings").click()
+        page.locator("#encode-cq").fill("33")
+
+    pages = {
+        "/settings": ("Settings", "#dl-concurrent", "7", edit_settings),
+        "/encode": ("Encode", "#encode-cq", "33", edit_encode),
+    }
+    for path, (link, field, value, edit) in pages.items():
+        page.goto(BASE + "/live")
+        settle(page)
+        page.get_by_role("link", name=link, exact=True).click()
+        expect(page.locator("[data-slot=save-bar]")).to_have_count(0)
+        # Without a change nothing asks.
+        page.get_by_role("link", name="Videos", exact=True).click()
+        expect(page).to_have_url(BASE + "/videos")
+        page.get_by_role("link", name=link, exact=True).click()
+        edit()
+        for go in [page.get_by_role("link", name="Downloads", exact=True).click, page.go_back]:
+            go()
+            expect(ask).to_be_visible()
+            keep.click()
+            expect(ask).to_have_count(0)
+            expect(page).to_have_url(BASE + path)
+            expect(page.locator(field)).to_have_value(value)
+        with page.expect_event("dialog") as asked:
+            page.once("dialog", lambda d: d.dismiss())
+            page.evaluate("setTimeout(() => location.reload())")
+        assert asked.value.type == "beforeunload", f"{path}: {asked.value.type}"
+        expect(page.locator(field)).to_have_value(value)
+        with page.expect_event("dialog") as asked:
+            page.once("dialog", lambda d: d.dismiss())
+            page.close(run_before_unload=True)
+        assert asked.value.type == "beforeunload", f"{path}: {asked.value.type}"
+        page.go_back()
+        leave.click()
+        expect(page).to_have_url(BASE + "/videos")
+        settle(page)
+    return "asks on a link, back, a reload and a closed tab"
+
+
+def check_save_failure(page: Page) -> str:
+    """A failed save keeps the values beside its error, and a refetch changes only the others."""
+    server = {"daily_limit": 20, "max_concurrent": 2}
+    patch_api(page, "/api/download-settings", lambda body, _: {**body, **server})
+    page.route(
+        lambda url: path_of(url) == "/api/download-settings",
+        lambda route: (
+            route.fulfill(status=500, json={"detail": "The database is down"})
+            if route.request.method == "PUT"
+            else route.fallback()
+        ),
+    )
+    page.goto(BASE + "/settings")
+    concurrent, daily = page.locator("#dl-concurrent"), page.locator("#dl-daily")
+    bar = page.locator("[data-slot=save-bar]")
+    concurrent.fill("6")
+    bar.get_by_role("button", name="Save").click()
+    expect(bar).to_contain_text("The database is down")
+    expect(bar.get_by_role("status")).to_have_text("1 unsaved change")
+    expect(concurrent).to_have_value("6")
+    server.update(daily_limit=11, max_concurrent=9)
+    # Longer than the 15 s between two polls of the header's pause.
+    expect(daily).to_have_value("11", timeout=20_000)
+    expect(concurrent).to_have_value("6")
+    concurrent.fill("9")
+    expect(bar).to_have_count(0)
+    return "error at the bar, the edit outlives a refetch"
+
+
+def check_encode_edits(page: Page) -> str:
+    """Unsaved encode settings outlive the switch, a fold and a page that fails to load."""
+
+    def answer(route):
+        query = query_of(route.request.url)
+        if route.request.method != "GET":
+            route.continue_()
+        elif query.get("open_offset", ["0"]) != ["0"]:
+            route.fulfill(status=500, json={"detail": "down"})
+        else:
+            response = route.fetch()
+            route.fulfill(response=response, json=encode_pages(response.json(), query))
+
+    page.route(lambda url: path_of(url) == "/api/encode", answer)
+    page.goto(BASE + "/encode")
+    switch, cq = page.locator("#encode-enabled"), page.locator("#encode-cq")
+    edit = page.get_by_role("button", name="Edit settings")
+    status = page.locator("[data-slot=save-bar]").get_by_role("status")
+    edit.click()
+    new = "34" if cq.input_value() == "33" else "33"
+    cq.fill(new)
+    before = switch.get_attribute("aria-checked")
+    switch.click()
+    expect(switch).not_to_have_attribute("aria-checked", before or "")
+    expect(cq).to_have_value(new)
+    edit.click()
+    expect(cq).to_be_hidden()
+    expect(status).to_have_text("1 unsaved change")
+    pages = page.get_by_role("navigation", name="Waiting pages")
+    pages.get_by_role("button", name="Next page").click()
+    expect(page.locator("[data-slot=load-notice]")).to_contain_text("encode jobs")
+    expect(status).to_have_text("1 unsaved change")
+    page.go_back()
+    expect(page.get_by_role("link", name="Waiting 0", exact=True)).to_be_visible()
+    edit.click()
+    expect(cq).to_have_value(new)
+    # A save from the folded line opens the field the browser refuses.
+    cq.fill("")
+    edit.click()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(cq).to_be_visible()
+    expect(cq).to_be_focused()
+    cq.fill(new)
+    with page.expect_response(
+        lambda r: path_of(r.url) == "/api/encode" and r.request.method == "PUT"
+    ) as put:
+        page.get_by_role("button", name="Save", exact=True).click()
+    assert put.value.json()["cq"] == int(new), "the save dropped the edit"
+    assert put.value.json()["enabled"] == (before == "false"), "the save moved the switch"
+    expect(status).to_have_text("Saved.")
+    return "kept through the switch, a fold and a failed page"
 
 
 def check_video(page: Page) -> str:
@@ -1209,7 +1414,14 @@ def check_stacked_rows(page: Page) -> str:
     settle(page)
     page.set_viewport_size({"width": 1280, "height": 720})
     expect(page.get_by_role("table")).to_have_count(2)
-    return "rows on a phone, tables on a desktop"
+    finished = page.get_by_role("table", name="Finished")
+    expect(finished.get_by_role("button", name="Requeue")).to_be_visible()
+    details = finished.locator("button[aria-expanded]")
+    for expanded, shown in [("false", 0), ("true", 1), ("false", 0)]:
+        expect(details).to_have_attribute("aria-expanded", expanded)
+        expect(finished.get_by_text(ENCODE_JOB["log_tail"])).to_have_count(shown)
+        details.press("Enter")
+    return "rows on a phone, tables on a desktop, both open by keyboard"
 
 
 def check_job_rows(page: Page) -> str:
@@ -1430,6 +1642,9 @@ CHECKS = [
     ("Channel", check_channel),
     ("Settings", check_settings),
     ("Encode", check_encode),
+    ("Unsaved changes", check_unsaved),
+    ("Save failure", check_save_failure),
+    ("Encode edits", check_encode_edits),
     ("Video", check_video),
     ("Formats", check_formats),
     ("Narrow", check_narrow),
@@ -1451,6 +1666,8 @@ CHECKS = [
 ]
 # These make the API or the network fail on purpose, so errors are no problem there.
 FAILING_API = {
+    check_save_failure,
+    check_encode_edits,
     check_load_failure,
     check_data_kept,
     check_recovery,
