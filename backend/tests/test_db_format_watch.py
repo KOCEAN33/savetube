@@ -1094,10 +1094,11 @@ def test_api_pick_of_video_and_audio_supersedes_a_queued_automatic_replace(setti
     assert r.json()["replace"]["format_id"] == "251+243"
     rows = _sql_rows(
         settings,
-        "SELECT id, state, format_id, manual, finished_at IS NOT NULL FROM job ORDER BY id",
+        "SELECT id, state, format_id, manual, finished_at IS NOT NULL, cancel_reason"
+        " FROM job ORDER BY id",
     )
-    assert rows[0] == (40, "cancelled", "251", False, True)
-    assert rows[1][1:] == ("queued", "251+243", True, False)
+    assert rows[0] == (40, "cancelled", "251", False, True, "pick")
+    assert rows[1][1:] == ("queued", "251+243", True, False, None)
     assert _sql_rows(
         settings, f"SELECT status::text FROM procrastinate_jobs WHERE id = {queue_job_id}"
     ) == [("cancelled",)]

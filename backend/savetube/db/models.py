@@ -71,6 +71,19 @@ class MissReason(enum.StrEnum):
     RECORDER_FAILED = "recorder_failed"
 
 
+class CancelReason(enum.StrEnum):
+    """Why nothing runs a queued job. The poll's are its skips (savetube.poll.SKIPS)."""
+
+    WORDS = "words"
+    MEMBERS = "members"
+    OTHER = "other"
+    DATE = "date"
+    LIVE = "live"
+    PRIVATE = "private"
+    # A user's format pick took over from a queued automatic replace.
+    PICK = "pick"
+
+
 def _enum(cls: type[enum.StrEnum]) -> Enum:
     # VARCHAR plus CHECK instead of a Postgres enum type, so adding a value is
     # a constraint swap rather than ALTER TYPE.
@@ -381,6 +394,8 @@ class Job(Base):
     video_id: Mapped[str | None] = mapped_column(ForeignKey("video.id"), index=True)
     attempts: Mapped[int] = mapped_column(default=0)
     miss_reason: Mapped[MissReason | None] = mapped_column(_enum(MissReason))
+    # Null for a job cancelled before the column existed too.
+    cancel_reason: Mapped[CancelReason | None] = mapped_column(_enum(CancelReason))
     log_tail: Mapped[str | None] = mapped_column(Text)
     # The Kubernetes Job of a recording.
     k8s_job_name: Mapped[str | None]

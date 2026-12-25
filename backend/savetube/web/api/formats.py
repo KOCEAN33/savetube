@@ -16,6 +16,7 @@ from savetube import formats
 from savetube.attention import dismissed_job
 from savetube.db.models import (
     STREAMS_ONLY,
+    CancelReason,
     EncodeJob,
     EncodeState,
     FormatWatch,
@@ -436,4 +437,5 @@ async def _cancel(session: AsyncSession, job: Job) -> None:
                     status_code=409, detail="a replace is already queued or running"
                 )
     job.state = JobState.CANCELLED
+    job.cancel_reason = CancelReason.PICK
     job.finished_at = datetime.now(UTC)

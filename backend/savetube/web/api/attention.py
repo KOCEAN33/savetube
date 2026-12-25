@@ -13,12 +13,15 @@ from sqlalchemy.orm import aliased
 
 from savetube import formats
 from savetube.attention import (
+    BY_USER,
     DISMISSABLE,
     JOB_FAILED,
+    UNKNOWN,
     Cause,
     Kind,
     encode_failed,
     lost_archive,
+    next_run_cancelled,
     open_failure,
     resolved_failure,
     signed_out,
@@ -26,6 +29,7 @@ from savetube.attention import (
 from savetube.db.models import (
     STREAMS_ONLY,
     AttentionDismissal,
+    CancelReason,
     Channel,
     CookieProfile,
     EncodeJob,
@@ -38,7 +42,7 @@ from savetube.db.models import (
     VideoState,
 )
 from savetube.next_event import LEFT_TO_USER, next_events
-from savetube.poll import keeps_failing, listed_private, polled
+from savetube.poll import keeps_failing, polled
 from savetube.watch import replace_active, upgrades
 from savetube.web.api.deps import Session
 from savetube.web.api.jobs import job_reason
@@ -154,7 +158,7 @@ def _short(text: str) -> str:
 async def _jobs(session: AsyncSession) -> list[_Found]:
     rows = (
         await session.execute(
-            select(Job, Video.title, Video.channel_id, Channel.name)
+            select(Job, Video.title, Video.channel_id, Channel.name, next_run_cancelled())
             .join(Video, Video.id == Job.video_id)
             .join(Channel, Channel.id == Video.channel_id)
             .where(open_failure())
@@ -162,15 +166,15 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
     ).all()
     events = await next_events(session, [r[0] for r in rows], datetime.now(UTC))
     out = []
-    for job, title, channel_id, channel_name in rows:
+    for job, title, channel_id, channel_name, cancelled in rows:
         event = events.get(job.id)
-        if event is None or event.event not in LEFT_TO_USER:
+        if event is None or event.event not in LEFT_TO_USER or cancelled in BY_USER:
             continue
-        # Its resume was cancelled on purpose: the words, the date cutoff or a pick
-        # of the user. `_gone` lists the one cancelled for a video that went private.
-        if job.state is JobState.INTERRUPTED and event.event == "none":
+        needs_member = event.event == "needs_member" or cancelled == CancelReason.MEMBERS
+        # Without its reason, a cancelled resume passes for the user's own.
+        if job.state is JobState.INTERRUPTED and cancelled == UNKNOWN and not needs_member:
             continue
-        cause = "needs_member" if event.event == "needs_member" else None
+        cause = "needs_member" if needs_member else None
         if cause is not None:
             detail = None
         elif job.kind is JobKind.RECORD and job.miss_reason is not None:
@@ -196,22 +200,25 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
 
 
 async def _gone(session: AsyncSession) -> list[_Found]:
-    cut_short = and_(
-        Job.kind == JobKind.ARCHIVE, Job.state == JobState.INTERRUPTED, ~resolved_failure()
+    went_private = and_(
+        Job.kind == JobKind.ARCHIVE,
+        Job.state.in_([JobState.FAILED, JobState.INTERRUPTED]),
+        ~resolved_failure(),
+        next_run_cancelled() == CancelReason.PRIVATE,
     )
     rows = (
         await session.execute(
             select(Job, Video.title, Video.channel_id, Channel.name)
             .join(Video, Video.id == Job.video_id)
             .join(Channel, Channel.id == Video.channel_id)
-            .where(or_(lost_archive(), cut_short))
+            .where(or_(lost_archive(), went_private))
+            .order_by(Job.finished_at)
         )
     ).all()
-    # The poll that listed the video as private cancelled the run's resume.
-    cut = [r[0] for r in rows if r[0].state is JobState.INTERRUPTED]
-    events = await next_events(session, cut, datetime.now(UTC))
-    ended = [j.video_id for j in cut if (e := events.get(j.id)) and e.event == "none"]
-    private = await listed_private(session, ended)
+    # A source may list a video that went private with its channel again.
+    events = await next_events(session, [r[0] for r in rows], datetime.now(UTC))
+    # The newest run stands for its video.
+    lost = {r[0].video_id: r for r in rows if (e := events.get(r[0].id)) and e.event == "none"}
     return [
         _found(
             "archive_failed",
@@ -226,8 +233,7 @@ async def _gone(session: AsyncSession) -> list[_Found]:
             at=job.finished_at,
             job_state=job.state,
         )
-        for job, title, channel_id, channel_name in rows
-        if job.state is JobState.FAILED or job.video_id in private
+        for job, title, channel_id, channel_name in lost.values()
     ]
 
 
@@ -352,11 +358,10 @@ async def _cookies(session: AsyncSession) -> list[_Found]:
 async def attention(session: Session) -> list[AttentionOut]:
     dismissed = set(await session.execute(select(AttentionDismissal.kind, AttentionDismissal.key)))
     gone = await _gone(session)
-    # The video's missed recording is the same loss, also once `gone` is dismissed.
+    # The video's other failures are the same loss, also once `gone` is dismissed.
     lost = {f.item.video_id for f in gone}
-    jobs = await _jobs(session)
     found = [
-        *(f for f in jobs if f.item.kind != "record_failed" or f.item.video_id not in lost),
+        *(f for f in await _jobs(session) if f.item.video_id not in lost),
         *gone,
         *await _encodes(session),
         *await _held(session),

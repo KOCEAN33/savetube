@@ -467,6 +467,9 @@ def test_an_interrupted_members_only_run_waits_for_a_member_profile(settings):
     )
 
     assert _jobs(settings)[2]["next"]["event"] == "needs_member"
+    with _api(settings) as api:
+        [entry] = api.get("/api/attention").json()
+    assert (entry["cause"], [i["key"] for i in entry["items"]]) == ("needs_member", ["2"])
 
 
 @pytest.mark.parametrize(

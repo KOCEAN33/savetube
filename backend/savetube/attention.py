@@ -3,11 +3,12 @@ share."""
 
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Text, and_, cast, exists, or_
+from sqlalchemy import ColumnElement, Text, and_, cast, exists, func, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from savetube.db.models import (
     AttentionDismissal,
+    CancelReason,
     CookieProfile,
     EncodeJob,
     EncodeState,
@@ -54,6 +55,32 @@ def dismissed(key: InstrumentedAttribute[int], *kinds: Kind) -> ColumnElement[bo
 
 def dismissed_job() -> ColumnElement[bool]:
     return dismissed(Job.id, *JOB_FAILED.values())
+
+
+# The user's own settings or pick left the video out, so its loss is no news.
+BY_USER: frozenset[str] = frozenset(
+    {CancelReason.WORDS, CancelReason.DATE, CancelReason.OTHER, CancelReason.PICK}
+)
+# A cancel that recorded no reason.
+UNKNOWN = "unknown"
+
+
+def next_run_cancelled() -> ColumnElement[str | None]:
+    """Why the run that was to follow this failed or cut short one was cancelled: a
+    CancelReason or `UNKNOWN`. Null when none was."""
+    later = aliased(Job)
+    return (
+        select(func.coalesce(cast(later.cancel_reason, Text), UNKNOWN))
+        .where(
+            later.video_id == Job.video_id,
+            later.kind == Job.kind,
+            later.state == JobState.CANCELLED,
+            later.finished_at > Job.finished_at,
+        )
+        .order_by(later.finished_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
 
 
 def resolved_failure() -> ColumnElement[bool]:

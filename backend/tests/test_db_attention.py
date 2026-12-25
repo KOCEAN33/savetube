@@ -1,7 +1,9 @@
 """The Needs attention card's API."""
 
 import pytest
-from conftest import ADMIN_URL, _api, _poll_outcome, _sql
+from conftest import ADMIN_URL, _api, _poll, _poll_outcome, _sql
+
+from savetube.db import make_engine, make_sessionmaker
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="SAVETUBE_TEST_DATABASE_URL unset")
 
@@ -489,6 +491,13 @@ def _playlist_run_cut_short(settings, *changes):
     )
 
 
+async def _poll_any(settings, source_id, listing):
+    """A poll whose own outcome the test does not read, such as one with an empty listing."""
+    engine = make_engine(settings.sqlalchemy_url)
+    await _poll(make_sessionmaker(engine), settings, source_id, listing)
+    await engine.dispose()
+
+
 def _playlist(**entry):
     video = {"id": "v1", "title": "t1", "channel_id": "UC1", "channel": "A"}
     return {
@@ -509,7 +518,7 @@ def _playlist(**entry):
         ("other", "UPDATE source SET other_channels = false"),
     ],
 )
-async def test_a_run_whose_resume_the_users_rules_cancelled_is_not_listed(
+async def test_a_run_whose_resume_the_users_rules_cancelled_is_not_listed_for_good(
     settings, caplog, reason, change
 ):
     _playlist_run_cut_short(settings, change)
@@ -519,9 +528,12 @@ async def test_a_run_whose_resume_the_users_rules_cancelled_is_not_listed(
     with _api(settings) as api:
         home = _listed(api)
         jobs = {j["id"]: j for j in api.get("/api/jobs", params={"unresolved": True}).json()}
+    await _poll_outcome(settings, 1, _playlist(channel_id=None), caplog)
+    with _api(settings) as api:
+        private = _listed(api)
 
     assert [c[2] for c in cancelled] == [reason]
-    assert home == []
+    assert (home, private) == ([], [])
     assert (jobs[2]["state"], jobs[2]["dismissable"]) == ("interrupted", True)
 
 
@@ -560,3 +572,118 @@ async def test_a_dismissed_private_loss_stays_hidden_with_its_missed_recording(s
 
     assert both == [("archive_failed", "2")]
     assert after == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("left", ["another video", "nothing", "no source"])
+async def test_a_private_loss_stays_listed_after_the_video_left_the_listing(settings, caplog, left):
+    _playlist_run_cut_short(settings)
+
+    await _poll_outcome(settings, 1, _playlist(channel_id=None), caplog)
+    if left == "no source":
+        _sql(settings, "DELETE FROM source")
+    else:
+        after = {**_playlist(id="v9"), "entries": []} if left == "nothing" else _playlist(id="v9")
+        await _poll_any(settings, 1, after)
+    with _api(settings) as api:
+        home = _entries(api)
+
+    assert home == [("gone", None, ["2"])]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("entry", "cause"),
+    [
+        ({"availability": "subscriber_only"}, "needs_member"),
+        ({"live_status": "is_live"}, "archive_failed"),
+    ],
+)
+async def test_a_run_cut_short_by_another_skip_is_listed_after_the_video_left_the_listing(
+    settings, entry, cause
+):
+    _playlist_run_cut_short(settings)
+
+    await _poll_any(settings, 1, _playlist(**entry))
+    await _poll_any(settings, 1, _playlist(id="v9"))
+    with _api(settings) as api:
+        home = _entries(api)
+
+    assert [(c, keys) for c, _, keys in home] == [(cause, ["2"])]
+
+
+def _cancelled_retry(settings, first, reason):
+    """Video v1, whose run ended as `first` (job 1) and whose next run (job 2) was cancelled."""
+    _videos(settings, "pending")
+    _job(settings, 1, "archive", first, "v1", "2026-11-01T00:00:00Z")
+    extra = {"cancel_reason": reason} if reason else {}
+    _job(settings, 2, "archive", "cancelled", "v1", "2026-11-02T00:00:00Z", **extra)
+
+
+@pytest.mark.parametrize(
+    ("reason", "home"),
+    [
+        ("words", []),
+        ("date", []),
+        ("other", []),
+        ("private", ["gone"]),
+        ("members", ["needs_member"]),
+        # Cancelled before the reason was stored.
+        (None, ["archive_failed"]),
+    ],
+)
+def test_a_failed_archive_whose_retry_was_cancelled_reads_the_reason(settings, reason, home):
+    _cancelled_retry(settings, "failed", reason)
+
+    with _api(settings) as api:
+        assert [c for c, _, _ in _entries(api)] == home
+
+
+def test_a_failure_after_the_users_rules_cancelled_an_earlier_retry_is_listed(settings):
+    _cancelled_retry(settings, "failed", "words")
+    _job(settings, 3, "archive", "failed", "v1", "2026-11-03T00:00:00Z")
+
+    with _api(settings) as api:
+        assert _listed(api) == [("archive_failed", "3")]
+
+
+def test_a_run_cut_short_whose_cancel_has_no_reason_is_listed_only_without_a_member(settings):
+    _cancelled_retry(settings, "interrupted", None)
+
+    with _api(settings) as api:
+        public = _entries(api)
+        _sql(settings, "UPDATE video SET type = 'members'")
+        members = [c for c, _, _ in _entries(api)]
+
+    assert (public, members) == ([], ["needs_member"])
+
+
+def test_a_private_video_with_a_failed_and_a_cut_short_run_is_one_item(settings):
+    _cancelled_retry(settings, "failed", "private")
+    _job(settings, 3, "archive", "interrupted", "v1", "2026-11-01T12:00:00Z")
+
+    with _api(settings) as api:
+        both = _entries(api)
+        _dismiss(api, "archive_failed", "3")
+        after = _entries(api)
+
+    assert both == [("gone", None, ["3"])]
+    assert after == []
+
+
+def test_a_private_video_stored_since_and_then_removed_is_not_lost(settings):
+    _cancelled_retry(settings, "interrupted", "private")
+    _job(settings, 3, "archive", "succeeded", "v1", "2026-11-03T00:00:00Z")
+    _sql(settings, "UPDATE video SET state = 'gone', completed_at = now()")
+
+    with _api(settings) as api:
+        assert _entries(api) == []
+
+
+def test_a_run_whose_resume_a_format_pick_cancelled_is_not_listed(settings):
+    _videos(settings, "complete")
+    _job(settings, 1, "replace", "interrupted", "v1", "2026-11-01T00:00:00Z")
+    _job(settings, 2, "replace", "cancelled", "v1", "2026-11-02T00:00:00Z", cancel_reason="pick")
+
+    with _api(settings) as api:
+        assert _listed(api) == []
