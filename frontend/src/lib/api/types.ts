@@ -29,6 +29,7 @@ export type Staging = Schemas["StagedOut"]
 
 export type Video = Schemas["VideoOut"]
 export type VideoDetail = Schemas["VideoDetail"]
+export type VideoState = Schemas["VideoState"]
 export type VideoOrder = NonNullable<GetQuery<"/api/videos">["order"]>
 export type VideoPage = Schemas["VideoPage"]
 export type FormatRow = Schemas["FormatRow"]

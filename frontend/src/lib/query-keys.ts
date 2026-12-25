@@ -1,4 +1,4 @@
-import type { JobState, TitleWords, VideoOrder, VideoType } from "@/lib/api"
+import type { JobState, TitleWords, VideoOrder, VideoState, VideoType } from "@/lib/api"
 
 // Every query key in the app. A key that starts with another key's elements
 // is invalidated with it, so a key's leading elements must not change.
@@ -30,7 +30,8 @@ export const queryKeys = {
   attention: () => ["attention"] as const,
   videos: (filter: {
     q: string
-    type: string | undefined
+    type: VideoType | undefined
+    state: VideoState | undefined
     channelId: string | undefined
     channelNameParam: string | undefined
     listedBy: string | undefined
@@ -38,6 +39,7 @@ export const queryKeys = {
     acodec: string | undefined
     height: string | undefined
     premium: string | undefined
+    order: VideoOrder
     page: number
   }) => ["videos", filter] as const,
   typeTotal: (filter: { listedBy: string; type: VideoType; state: "complete"; limit: 1 }) =>
