@@ -39,9 +39,8 @@ The map holds user paths, stable handles, required state, commands, and observab
 - [Downloads](./downloads.md): the running download, the queue, the finished list with its State menu, what happens next to a failure, and its retry and dismissal. The channel page's Downloads tab shows the same rows.
 - [Live](./live.md): the scheduled streams, the record jobs, and the dismissal of a missed recording.
 - [Videos](./videos.md): the video list, its search, filters and sorting, and opening a video from a row.
+- [Channel page](./channel.md): the tabs with their search and sort, the return from a video, the channel's settings, and the question before leaving with unsaved changes.
 - [Video page](./video.md): playback of a stored video, the wide and narrow player, the link back, and the format watch card with its replace pick.
 - [Settings](./settings.md): the download limits form, its save bar, and the question before leaving with unsaved changes.
 - [Encode](./encode.md): the re-encoding switch and settings, the two job lists, and a failed row's details.
 - [Shell](./shell.md): the header, the sidebar, tab titles, failed loads, paging, and the stacked rows of a narrow window.
-
-Pages with no recipe: Channel (`/channels/<id>`). `e2e/smoke.py` checks that it renders.

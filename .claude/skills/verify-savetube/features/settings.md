@@ -38,6 +38,6 @@ Preconditions:
 
 - The title words and the limits are two forms, each with its own save bar. Scope a click to the form that holds `#dl-concurrent`.
 - A reload or a closed tab with unsaved changes opens the browser's own dialog, which holds the next `pw` command until `pw dialog-accept` or `pw dialog-dismiss`.
-- A word typed into `Include words` or `Exclude words` counts as a change only after `Add`.
+- A word typed into `Include words` or `Exclude words` shows in the save bar only after `Add`, but leaving asks about it before that too.
 - The subtitle language saves at once, in the browser, and has no save bar.
 - `make e2e-smoke` checks `settings-leave` on each way out, `settings-save-failed` with a failing API, `settings-merge`, and `settings-session` with an API that answers 401. The instance skips the login, so a real session end has no recipe. Title words, the window, and the cookie profile have no recipe.
