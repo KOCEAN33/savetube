@@ -967,13 +967,13 @@ def check_channel_search(page: Page) -> str:
     expect(page.get_by_text("Row 0", exact=True)).to_be_visible()
     # The header's link is the only one to YouTube.
     expect(page.locator("main a[target=_blank]")).to_have_count(1)
-    settle(page)
+    # Longer than the pause that ends typing, so the empty search has settled.
+    page.wait_for_timeout(500)
     asked = []
     page.on("request", lambda r: path_of(r.url) == "/api/videos" and asked.append(query_of(r.url)))
     page.go_back()
     expect(box).to_have_value("abc")
     expect(page.get_by_text("Row 30 abc", exact=True)).to_be_visible()
-    # Longer than the pause that ends typing.
     page.wait_for_timeout(500)
     # The tab counts ask for one video.
     stale = [q for q in asked if q["limit"] != ["1"] and q.get("q") != ["abc"]]
