@@ -123,6 +123,8 @@ export function DownloadsPage() {
 
   // A filter change starts the finished list over at its first page.
   function update(key: "state" | "resolved", value: string | undefined) {
+    // A menu reports the choice it already shows, too.
+    if ((value ?? null) === params.get(key)) return
     const next = new URLSearchParams(params)
     if (value === undefined) next.delete(key)
     else next.set(key, value)
