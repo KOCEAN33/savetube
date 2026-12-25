@@ -320,6 +320,8 @@ MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
     [
         (10 * MINUTE, [10 * MINUTE] * 3, [False, False, False, True]),
         (10 * MINUTE, [10 * MINUTE, 19 * MINUTE, 10 * MINUTE], [False, False, False, True]),
+        (10 * MINUTE, [25 * MINUTE, 25 * MINUTE], [False, False, True]),
+        (10 * MINUTE, [70 * MINUTE, 10 * MINUTE], [False, False, False]),
         (HOUR, [HOUR, 110 * MINUTE, 110 * MINUTE], [False, False, False, True]),
         (6 * HOUR, [6 * HOUR] * 3, [False, False, False, True]),
         (12 * HOUR, [12 * HOUR] * 2, [False, False, True]),
@@ -333,6 +335,8 @@ MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
     ids=[
         "10_minutes",
         "10_minutes_late",
+        "10_minutes_in_slow_rounds",
+        "10_minutes_gap",
         "1_hour_late_twice",
         "6_hours",
         "12_hours",

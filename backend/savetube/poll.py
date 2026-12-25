@@ -56,8 +56,11 @@ SETTLED = (VideoState.COMPLETE, VideoState.STAGED, VideoState.DELETED, VideoStat
 # FAILING_SPAN when that is shorter: three of the longest intervals are three weeks.
 FAILING_INTERVALS = 3
 FAILING_SPAN = timedelta(days=1)
-# Polls further apart than this many intervals say nothing about the time between them.
+# Polls further apart than this many intervals, or than GAP_SPAN when that is longer,
+# say nothing about the time between them. Polls run one at a time and a dead
+# connection holds each for minutes, so short intervals stretch in an outage.
 GAP_INTERVALS = 2
+GAP_SPAN = timedelta(hours=1)
 # Live detection owns these. An archive download of one would wait or fail.
 _UNFINISHED_LIVE = frozenset({"is_live", "is_upcoming", "post_live"})
 
@@ -96,7 +99,7 @@ def _failing_since(source: Source, now: datetime) -> datetime:
     such as a disabled source or a stopped scheduler."""
     if source.failing_since is None or source.last_polled_at is None:
         return now
-    gap = GAP_INTERVALS * timedelta(minutes=source.poll_interval_minutes)
+    gap = max(GAP_INTERVALS * timedelta(minutes=source.poll_interval_minutes), GAP_SPAN)
     return now if now - source.last_polled_at > gap else source.failing_since
 
 
