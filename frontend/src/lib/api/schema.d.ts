@@ -790,12 +790,12 @@ export interface components {
         AttentionOut: {
             /**
              * Cause
-             * @description `needs_member` for the failures that wait for a member cookie profile, else the kind of every item.
+             * @description `needs_member` for the failures that wait for a member cookie profile, `gone` for the failed archives of videos YouTube no longer serves, else the kind of every item.
              */
-            cause: ("archive_failed" | "record_failed" | "replace_failed" | "encode_failed" | "held" | "source_failing" | "cookie_signed_out") | "needs_member";
+            cause: ("archive_failed" | "record_failed" | "replace_failed" | "encode_failed" | "held" | "source_failing" | "cookie_signed_out") | ("needs_member" | "gone");
             /**
              * Detail
-             * @description The reason the items share. Null for `needs_member`, whose cause says it.
+             * @description The reason the items share. Null for `needs_member` and `gone`, whose cause says it.
              */
             detail: string | null;
             /**

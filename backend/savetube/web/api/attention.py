@@ -17,6 +17,7 @@ from savetube.attention import (
     Cause,
     Kind,
     encode_failed,
+    lost_archive,
     open_failure,
     signed_out,
 )
@@ -64,10 +65,12 @@ class AttentionItem(BaseModel):
 class AttentionOut(BaseModel):
     cause: Cause = Field(
         description="`needs_member` for the failures that wait for a member cookie profile, "
-        "else the kind of every item."
+        "`gone` for the failed archives of videos YouTube no longer serves, else the kind of "
+        "every item."
     )
     detail: Redacted | None = Field(
-        description="The reason the items share. Null for `needs_member`, whose cause says it."
+        description="The reason the items share. Null for `needs_member` and `gone`, "
+        "whose cause says it."
     )
     log_tail: Redacted | None = Field(
         description="The full text behind the newest item's `detail`."
@@ -177,6 +180,30 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
             )
         )
     return out
+
+
+async def _gone(session: AsyncSession) -> list[_Found]:
+    rows = await session.execute(
+        select(Job, Video.title, Video.channel_id, Channel.name)
+        .join(Video, Video.id == Job.video_id)
+        .join(Channel, Channel.id == Video.channel_id)
+        .where(lost_archive())
+    )
+    return [
+        _found(
+            "archive_failed",
+            job.id,
+            cause="gone",
+            video_id=job.video_id,
+            channel_id=channel_id,
+            title=title,
+            channel_name=channel_name,
+            detail=None,
+            log_tail=job.log_tail,
+            at=job.finished_at,
+        )
+        for job, title, channel_id, channel_name in rows
+    ]
 
 
 async def _encodes(session: AsyncSession) -> list[_Found]:
@@ -299,6 +326,7 @@ async def attention(session: Session) -> list[AttentionOut]:
     dismissed = set(await session.execute(select(AttentionDismissal.kind, AttentionDismissal.key)))
     found = [
         *await _jobs(session),
+        *await _gone(session),
         *await _encodes(session),
         *await _held(session),
         *await _sources(session),

@@ -408,3 +408,28 @@ def test_an_archive_failure_a_later_job_is_working_on_is_not_listed(settings, la
 
     with _api(settings) as api:
         assert [i for i in _listed(api) if i[0] == "archive_failed"] == []
+
+
+def test_videos_youtube_removed_before_they_were_stored_are_one_dismissable_entry(settings):
+    _videos(settings, "gone", "gone", "gone")
+    _sql(settings, "UPDATE video SET completed_at = now() WHERE id = 'v3'")
+    _job(settings, 1, "archive", "failed", "v1", "2026-11-01T00:00:00Z", log_tail="ERROR: x")
+    _job(settings, 2, "archive", "failed", "v1", "2026-11-02T00:00:00Z", log_tail="Private video")
+    _job(settings, 3, "archive", "failed", "v2", "2026-11-03T00:00:00Z", log_tail="was removed")
+    # Stored once, so nothing was lost.
+    _job(settings, 4, "archive", "failed", "v3", "2026-11-04T00:00:00Z")
+
+    with _api(settings) as api:
+        [entry] = api.get("/api/attention").json()
+        unresolved = api.get("/api/jobs", params={"unresolved": True}).json()
+        for item in entry["items"]:
+            _dismiss(api, item["kind"], item["key"])
+        after = _listed(api)
+
+    assert (entry["cause"], entry["detail"], entry["dismissable"]) == ("gone", None, True)
+    assert [(i["kind"], i["key"], i["title"]) for i in entry["items"]] == [
+        ("archive_failed", "3", "t2"),
+        ("archive_failed", "2", "t1"),
+    ]
+    assert unresolved == []
+    assert after == []

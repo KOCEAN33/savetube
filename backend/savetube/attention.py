@@ -29,8 +29,9 @@ Kind = Literal[
     "cookie_signed_out",
 ]
 # What an entry of the card stands for: `needs_member` covers the failures of any
-# kind that wait for a member cookie profile, every other cause its own kind.
-Cause = Kind | Literal["needs_member"]
+# kind that wait for a member cookie profile, `gone` the failed archives of videos
+# YouTube no longer serves, every other cause its own kind.
+Cause = Kind | Literal["needs_member", "gone"]
 # The other kinds leave the card once fixed.
 DISMISSABLE: frozenset[Kind] = frozenset(
     {"archive_failed", "record_failed", "replace_failed", "encode_failed", "held"}
@@ -105,6 +106,27 @@ def open_failure() -> ColumnElement[bool]:
         or_(Job.kind != JobKind.REPLACE, Video.state == VideoState.COMPLETE),
     )
     return and_(or_(download, record_failed()), ~dismissed_job())
+
+
+def lost_archive() -> ColumnElement[bool]:
+    """The newest failed archive of a video YouTube no longer serves and no run
+    ever stored, unless the user dismissed it. The query must join Video on
+    Job.video_id. Such a failure is `resolved_failure` too, as no run fixes it."""
+    later = aliased(Job)
+    newer = exists().where(
+        later.video_id == Job.video_id,
+        later.kind == Job.kind,
+        later.state == JobState.FAILED,
+        later.id > Job.id,
+    )
+    return and_(
+        Job.kind == JobKind.ARCHIVE,
+        Job.state == JobState.FAILED,
+        Video.state == VideoState.GONE,
+        Video.completed_at.is_(None),
+        ~newer,
+        ~dismissed_job(),
+    )
 
 
 def encode_failed() -> ColumnElement[bool]:

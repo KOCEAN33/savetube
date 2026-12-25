@@ -22,6 +22,7 @@ const SHOWN = 10
 
 const CAUSE_LABEL: Record<AttentionCause, string> = {
   needs_member: "no member cookie",
+  gone: "gone from YouTube",
   archive_failed: "download failed",
   record_failed: "recording failed",
   replace_failed: "replace failed",
