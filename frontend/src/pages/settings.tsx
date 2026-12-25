@@ -136,15 +136,19 @@ function DownloadSettingsForm({
   settings: DownloadSettings
   profiles: CookieProfile[]
 }) {
+  const queryClient = useQueryClient()
   const today =
     settings.daily_limit === null
       ? `${settings.downloaded_today} today`
       : `${settings.downloaded_today} of ${settings.daily_limit} today`
   return (
     <SettingsForm
-      stored={toForm(settings)}
+      data={settings}
+      toForm={toForm}
       toBody={toBody}
+      load={api.downloadSettings}
       save={mutations.replaceDownloadSettings}
+      store={(saved) => queryClient.setQueryData(queryKeys.downloadSettings(), saved)}
       queryKey={queryKeys.downloadSettings()}
     >
       {(form, change) => (
@@ -259,17 +263,19 @@ function DownloadSettingsForm({
 function GlobalWordsForm({ stored }: { stored: TitleWords }) {
   const queryClient = useQueryClient()
 
-  async function save(words: TitleWords) {
-    const updated = await mutations.replaceGlobalWords(words)
+  function store(saved: TitleWords) {
+    queryClient.setQueryData(queryKeys.words(), saved)
     void queryClient.invalidateQueries({ queryKey: queryKeys.titlePreviews() })
-    return updated
   }
 
   return (
     <SettingsForm
-      stored={stored}
+      data={stored}
+      toForm={(words) => words}
       toBody={(words) => words}
-      save={save}
+      load={api.globalWords}
+      save={mutations.replaceGlobalWords}
+      store={store}
       queryKey={queryKeys.words()}
     >
       {(words, change) => (

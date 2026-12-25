@@ -6,7 +6,6 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
-  type QueryKey,
 } from "@tanstack/react-query"
 import { Link } from "react-router"
 
@@ -138,20 +137,27 @@ function settingsOf(e: Encode): EncodeSettingsIn {
 // half-typed number never queues a job.
 function EncodeSettings({
   encode,
-  queryKey,
+  load,
   save,
+  store,
 }: {
   encode: Encode
-  queryKey: QueryKey
+  load: () => Promise<Encode>
   save: (body: EncodeSettingsIn) => Promise<Encode>
+  store: (saved: Encode) => void
 }) {
+  // Every page of the lists holds the settings, so a save covers them all.
+  const queryKey = queryKeys.encodes()
   const queryClient = useQueryClient()
   const id = useId()
   const [open, setOpen] = useState(false)
   const toggle = useMutation({
     mutationKey: queryKey,
-    mutationFn: (enabled: boolean) => save({ ...settingsOf(encode), enabled }),
-    onSuccess: (updated) => queryClient.setQueryData(queryKey, updated),
+    mutationFn: async (enabled: boolean) => save({ ...settingsOf(await load()), enabled }),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({ queryKey })
+      store(saved)
+    },
   })
   const saving = useIsMutating({ mutationKey: queryKey }) > 0
   const fps = encode.fps_cap === null ? "source fps" : `${encode.fps_cap} fps`
@@ -187,12 +193,15 @@ function EncodeSettings({
         </div>
       )}
       <SettingsForm
-        stored={toForm(encode)}
-        toBody={(form) => {
+        data={encode}
+        toForm={toForm}
+        toBody={(form, { enabled }) => {
           const options = toOptions(form)
-          return typeof options === "string" ? options : { enabled: encode.enabled, ...options }
+          return typeof options === "string" ? options : { enabled, ...options }
         }}
+        load={load}
         save={save}
+        store={store}
         queryKey={queryKey}
       >
         {(form, change) => (
@@ -552,14 +561,16 @@ export function EncodePage() {
   // The settings and the summary are the same on every page of the lists. The last
   // answer stays while a page fails to load, and with it what the user typed.
   const [last, setLast] = useState(encode.data)
-  if (encode.data && encode.data !== last) setLast(encode.data)
+  if (encode.data && !encode.isPlaceholderData && encode.data !== last) setLast(encode.data)
   // Every route answers with the pages shown, so the answer replaces them.
   const onSuccess = (updated: Encode) => queryClient.setQueryData(key, updated)
-  async function saveSettings(body: EncodeSettingsIn) {
-    const updated = await mutations.replaceEncodeSettings(body, pages)
-    // The other pages of the lists hold the old settings.
-    queryClient.removeQueries({ queryKey: queryKeys.encodes(), type: "inactive" })
-    return updated
+  // The user may have turned a page during the save, so its answer gives every page
+  // the settings and not the lists.
+  function storeSettings(saved: Encode) {
+    const patch = (page: Encode | undefined) => page && { ...page, ...settingsOf(saved) }
+    queryClient.setQueriesData<Encode>({ queryKey: queryKeys.encodes() }, patch)
+    setLast(patch)
+    void queryClient.invalidateQueries({ queryKey: queryKeys.encodes() })
   }
   const cancel = useMutation({
     mutationFn: (id: number) => mutations.cancelEncodeJob(id, pages),
@@ -586,7 +597,12 @@ export function EncodePage() {
       <div className="overflow-clip rounded-lg border empty:hidden">
         {last ? (
           <>
-            <EncodeSettings encode={last} queryKey={key} save={saveSettings} />
+            <EncodeSettings
+              encode={last}
+              load={() => api.encode(pages)}
+              save={(body) => mutations.replaceEncodeSettings(body, pages)}
+              store={storeSettings}
+            />
             <SummaryStats summary={last.summary} />
           </>
         ) : (

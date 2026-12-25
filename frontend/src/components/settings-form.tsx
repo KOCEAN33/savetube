@@ -10,94 +10,99 @@ import {
 import { ErrorBox } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
+import { ApiError } from "@/lib/api"
+import { addEdits, applyEdits, holds, type Edit } from "@/lib/edits"
 
-function keysOf<T extends object>(value: T) {
-  return Object.keys(value) as (keyof T)[]
-}
-
-// "5.0" and "5" are one number, and the words of a list have no order.
-function sameValue(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((item) => b.includes(item))
-  if (a === b) return true
+// "5.0" and "5" are one number.
+function sameNumber(a: unknown, b: unknown): boolean {
   return typeof a === "string" && typeof b === "string" && a !== "" && b !== "" && Number(a) === Number(b)
 }
 
 // A form over stored settings. It holds only what the user changed, so a refetch
-// updates the other fields and never a changed one. The save bar shows while a
-// value differs from the stored one, and leaving the page asks until then.
-export function SettingsForm<F extends object, B extends object, D>({
-  stored,
+// updates the rest and never a change. The save bar shows while a value differs
+// from the stored one, and leaving the page asks until then.
+export function SettingsForm<D, F extends object, B extends object>({
+  data,
+  toForm,
   toBody,
+  load,
   save,
+  store,
   queryKey,
   children,
 }: {
+  // The stored settings, as the API answers them.
+  data: D
   // The stored values, in the shape the fields edit.
-  stored: F
+  toForm: (data: D) => F
   // The request body, or the message for the first rule the form breaks.
-  toBody: (form: F) => B | string
-  // Resolves to the new data under `queryKey`.
+  toBody: (form: F, data: D) => B | string
+  load: () => Promise<D>
   save: (body: B) => Promise<D>
-  // Also the mutation key of every other save of the same settings: one runs at a time.
+  // Puts a save's answer in the query cache.
+  store: (data: D) => void
+  // The prefix of every query that holds these settings, and the mutation key of
+  // every save of them: one runs at a time.
   queryKey: QueryKey
   children: (form: F, change: (patch: Partial<F>) => void) => ReactNode
 }) {
   const queryClient = useQueryClient()
-  const [edits, setEdits] = useState<Partial<F>>({})
+  const [edits, setEdits] = useState<Edit<F>[]>([])
   // What the last save came to. The next edit clears it.
   const [outcome, setOutcome] = useState<"saved" | Error | null>(null)
-  const form: F = { ...stored, ...edits }
-  const count = keysOf(edits).filter((k) => !sameValue(edits[k], stored[k])).length
-  useUnsavedChanges(count > 0)
 
   const mutation = useMutation({
     mutationKey: queryKey,
-    mutationFn: ({ body }: { body: B; sent: F }) => save(body),
-    onSuccess: async (data, { sent }) => {
+    mutationFn: async (sent: Edit<F>[]) => {
+      // The body holds every field, so it starts from what is stored now and not
+      // from the last refetch. Another device may have saved in between.
+      const current = await load()
+      const body = toBody(applyEdits(toForm(current), sent), current)
+      if (typeof body === "string") throw new Error(body)
+      return save(body)
+    },
+    onSuccess: async (saved, sent) => {
       // A refetch from before the save would bring the old values back.
       await queryClient.cancelQueries({ queryKey })
       // In one batch, so no render shows the old values without the edits.
       notifyManager.batch(() => {
-        queryClient.setQueryData(queryKey, data)
+        store(saved)
         notifyManager.schedule(() => {
-          // What the user typed while the save ran stays an edit.
-          setEdits((now) => {
-            const rest = { ...now }
-            for (const k of keysOf(rest)) if (rest[k] === sent[k]) delete rest[k]
-            return rest
-          })
+          setEdits((now) => now.filter((e) => !sent.includes(e)))
           setOutcome("saved")
         })
       })
     },
-    onError: setOutcome,
+    // The login wall reports the end of the session.
+    onError: (e) => setOutcome(e instanceof ApiError && e.status === 401 ? null : e),
   })
   const saving = useIsMutating({ mutationKey: queryKey }) > 0
 
+  const stored = toForm(data)
+  // An edit that the stored values hold goes, or a later refetch would bring it back.
+  // While a save runs it stays: the save may store another value over it.
+  const live = mutation.isPending ? edits : edits.filter((e) => !holds(e, stored))
+  if (live.length !== edits.length) setEdits(live)
+  const form = applyEdits(stored, live)
+  const changed = live.filter((e) => mutation.isPending || !sameNumber(e.value, stored[e.field]))
+  const count = new Set(changed.map((e) => e.field)).size
+  useUnsavedChanges(count > 0)
+
   function change(patch: Partial<F>) {
-    const next = { ...edits, ...patch }
-    // A field changed back follows the stored value again.
-    for (const k of keysOf(patch)) if (next[k] === stored[k]) delete next[k]
-    setEdits(next)
+    setEdits(addEdits(live, form, patch))
     setOutcome(null)
   }
 
   function discard() {
-    setEdits({})
+    setEdits([])
     setOutcome(null)
   }
 
   function submit(e: FormEvent) {
     e.preventDefault()
     if (count === 0 || saving) return
-    const body = toBody(form)
-    if (typeof body === "string") {
-      setOutcome(new Error(body))
-      return
-    }
     setOutcome(null)
-    mutation.mutate({ body, sent: form })
+    mutation.mutate(live)
   }
 
   return (
