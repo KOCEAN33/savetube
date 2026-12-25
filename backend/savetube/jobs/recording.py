@@ -47,6 +47,12 @@ def workdir(incoming_root: Path, job_id: int) -> Path:
     return incoming_root / str(job_id)
 
 
+def delete_workdirs(settings: Settings, job_id: int) -> None:
+    """The job's directory on staging and on the archive."""
+    for root in {settings.download_root, settings.incoming_root}:
+        shutil.rmtree(workdir(root, job_id), ignore_errors=True)
+
+
 def outcome_path(incoming_root: Path, job_id: int) -> Path:
     """Beside the working directory, so the move into the tree leaves it."""
     return incoming_root / f"{job_id}.json"
@@ -59,6 +65,7 @@ def read_outcome(incoming_root: Path, job_id: int) -> dict[str, Any] | None:
 
 def _write_outcome(incoming_root: Path, job_id: int, outcome: Outcome, **fields: Any) -> None:
     path = outcome_path(incoming_root, job_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
     # A rename, so the scheduler never reads a half-written file.
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text(json.dumps({"outcome": outcome, **fields}))
@@ -91,11 +98,16 @@ async def record(
     """Record the live into its working directory and write the outcome. A
     stream that never started writes `not_started` and returns. Any other
     failure deletes the parts, writes `failed` and raises, so the Job
-    retries from the first segment."""
+    retries from the first segment.
+
+    The outcome always lies on the archive, so a full staging cannot lose it."""
     root = settings.incoming_root
-    work = workdir(root, rec.job_id)
+    # A retry works on the archive: the live cannot be recorded again once it
+    # ends, and a full staging may be what failed the first attempt.
+    work_root = root if read_outcome(root, rec.job_id) else settings.download_root
     outcome_path(root, rec.job_id).unlink(missing_ok=True)
-    prepare_incoming(root, rec.job_id)
+    delete_workdirs(settings, rec.job_id)
+    work = prepare_incoming(work_root, rec.job_id)
     started = time.monotonic()
     emit(
         log,
@@ -141,7 +153,8 @@ async def record(
         raise
     # The recorder gets no stream sizes from YouTube. The video page shows the measured ones.
     info = formats.with_sizes(info, streams)
-    _write_outcome(root, rec.job_id, "recorded", info=info, checks=checks)
+    staged = work_root != root
+    _write_outcome(root, rec.job_id, "recorded", info=info, checks=checks, staged=staged)
     emit(
         log,
         logging.INFO,

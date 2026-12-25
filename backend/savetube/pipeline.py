@@ -105,11 +105,9 @@ async def store(
         if final.exists():
             raise FileExistsError(final)
         final = ready_root / info["id"]
-        if video.state is not VideoState.STAGED:
-            # An attempt that moved its download here and failed before its
-            # commit left it, and nothing moves a video no row stages.
-            shutil.rmtree(final, ignore_errors=True)
-        finalize(incoming, final)
+        # An attempt that moved its download here and failed before its commit
+        # left it, and nothing moves a video no row stages.
+        finalize(incoming, final, replace=video.state is not VideoState.STAGED)
 
     session.add(video)
     upload_date = info.get("upload_date")

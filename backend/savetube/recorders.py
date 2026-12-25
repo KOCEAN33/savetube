@@ -2,7 +2,6 @@
 outcomes applied to the rows once they end."""
 
 import logging
-import shutil
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -16,6 +15,7 @@ from savetube.db.models import Channel, Job, JobKind, JobState, MissReason, Vide
 from savetube.jobs.recording import (
     NOT_STARTED_LIMIT,
     NOT_STARTED_LOG,
+    delete_workdirs,
     outcome_path,
     read_outcome,
     workdir,
@@ -206,7 +206,7 @@ async def _apply(
         if job.video_id is not None:
             await _set_video_state(session, job.video_id, VideoState.FAILED)
         await session.commit()
-    shutil.rmtree(workdir(settings.incoming_root, job_id), ignore_errors=True)
+    delete_workdirs(settings, job_id)
     emit(
         log,
         logging.WARNING if kind == "not_started" else logging.ERROR,
@@ -235,14 +235,18 @@ def _end(
 async def _store(
     session: AsyncSession, settings: Settings, job: Job, outcome: dict[str, Any]
 ) -> Video:
-    """Move the recording into the tree and mark the video complete. The caller commits."""
+    """Move the recording into the tree, or into `ready/` when it was made on
+    staging. The caller commits."""
     checks = outcome["checks"]
+    # A recorder of a release without staged recordings writes no `staged`.
+    staged = outcome.get("staged", False)
     video = await store(
         session,
         job=job,
         info=outcome["info"],
-        incoming=workdir(settings.incoming_root, job.id),
+        incoming=workdir(settings.download_root if staged else settings.incoming_root, job.id),
         archive_root=settings.archive_root,
+        ready_root=settings.ready_root if staged else None,
         from_shorts_tab=await from_shorts_tab(session, job.video_id),
     )
     await watch.start(session, video, video.completed_at)

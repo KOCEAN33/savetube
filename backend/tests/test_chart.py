@@ -402,9 +402,9 @@ def test_web_mounts_the_archive_read_only_at_its_archive_root():
     assert claim == {"claimName": "savetube-archive", "readOnly": True}
 
 
-def test_staging_mounts_in_the_worker_and_the_scheduler_only():
+def test_staging_mounts_in_every_pod_that_downloads_or_moves():
     w = workloads(render({**VALUES, "staging": {"existingClaim": "savetube-staging"}}))
-    for role in ("worker", "scheduler"):
+    for role in ("worker", "scheduler", "recorder"):
         spec = pod_spec(w[role])
         volumes = {v["name"]: v for v in spec["volumes"]}
         assert volumes["staging"]["persistentVolumeClaim"] == {"claimName": "savetube-staging"}
@@ -414,8 +414,7 @@ def test_staging_mounts_in_the_worker_and_the_scheduler_only():
         # A new volume's root belongs to root: the kubelet hands it to the pod's group.
         assert spec["securityContext"]["fsGroup"] == 1000, role
         assert spec["securityContext"]["fsGroupChangePolicy"] == "OnRootMismatch", role
-    for role in ("web", "recorder"):
-        assert "staging" not in {v["name"] for v in pod_spec(w[role])["volumes"]}, role
+    assert "staging" not in {v["name"] for v in pod_spec(w["web"])["volumes"]}
 
 
 # PodSecurity restricted, which savetube-prod enforces: no container runs as root or adds a
@@ -524,8 +523,9 @@ def recorder_template_needs(docs: list[dict]) -> dict[str, set[str]]:
         VALUES | {"cookies": {"existingSecret": ""}},
         VALUES | {"database": {"recorder": {"existingSecret": "savetube-db-recorder"}}},
         VALUES | {"potProvider": {"image": {"repository": "harbor.lab/pot", "tag": "9.9.9"}}},
+        VALUES | {"staging": {"existingClaim": "savetube-staging"}},
     ],
-    ids=["cookies", "no-cookies", "own-recorder-secret", "other-sidecar"],
+    ids=["cookies", "no-cookies", "own-recorder-secret", "other-sidecar", "staging"],
 )
 def test_job_guard_allows_exactly_what_the_recorder_template_uses(values):
     docs = render(values)

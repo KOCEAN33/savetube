@@ -83,9 +83,9 @@ archive:
   existingClaim: ""
 
 staging:
-  # A PVC on quiet disks where archive downloads work and finished ones wait,
-  # mounted by the worker and the scheduler. The scheduler moves them into the
-  # archive in batches. Empty downloads into the archive's .incoming/.
+  # A PVC on quiet disks where downloads and recordings work and finished ones
+  # wait, mounted by the worker, the scheduler and the recorder. The scheduler
+  # moves them into the archive in batches. Empty works in the archive's .incoming/.
   existingClaim: ""
 
 cookies:

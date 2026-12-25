@@ -32,7 +32,7 @@ async def clean_incoming(sessionmaker: async_sessionmaker, settings: Settings) -
         wanted = set(
             await session.scalars(select(Job.video_id).where(active, Job.kind == JobKind.ARCHIVE))
         )
-        # A recording works in `.incoming/<job id>/`.
+        # A recording works in `<job id>/`.
         wanted |= {str(i) for i in await session.scalars(select(Job.id).where(active))}
     cutoff = time.time() - ORPHAN_DAYS * 86400
     deleted = []

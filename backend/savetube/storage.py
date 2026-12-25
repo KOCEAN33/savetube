@@ -8,17 +8,20 @@ def dir_size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
-def finalize(incoming: Path, final: Path) -> None:
-    """Move a finished download into the tree.
+def finalize(incoming: Path, final: Path, *, replace: bool = False) -> None:
+    """Move a finished download into the tree, or into staging's `ready/`.
 
-    `incoming` sits on the same dataset as the tree, so this is one rename and
+    `incoming` sits on the same filesystem as `final`, so this is one rename and
     a half-written file never appears there. With `incoming` gone and
     `final` present, an earlier call moved it and its caller's commit failed,
-    so this moves nothing.
+    so this moves nothing. That `final` can be a live's only copy, so `replace`
+    deletes `final` only while `incoming` is there to take its place.
     """
     final.parent.mkdir(parents=True, exist_ok=True)
     if not incoming.exists() and final.exists():
         return
+    if replace and incoming.exists():
+        shutil.rmtree(final, ignore_errors=True)
     if final.exists():
         raise FileExistsError(final)
     shutil.rmtree(incoming / ".tmp", ignore_errors=True)

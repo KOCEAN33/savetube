@@ -15,6 +15,6 @@ data:
   # recorder.yaml sets no serviceAccountName.
   serviceAccount: default
   images: {{ printf "%s,%s" (include "savetube.image" .) (include "savetube.potProviderImage" .) | quote }}
-  persistentVolumeClaims: {{ required "archive.existingClaim is required" .Values.archive.existingClaim | quote }}
+  persistentVolumeClaims: {{ compact (list (required "archive.existingClaim is required" .Values.archive.existingClaim) .Values.staging.existingClaim) | join "," | quote }}
   secrets: {{ compact (list $recorderDb .Values.cookies.existingSecret) | join "," | quote }}
   configMaps: ""

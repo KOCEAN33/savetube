@@ -137,7 +137,7 @@ Both the claim and the mount are read-only, so the pod cannot write the tree. */
 {{- end }}
 {{- end -}}
 
-{{/* The staging volume of the worker and the scheduler (staging.existingClaim).
+{{/* The staging volume of the worker, the scheduler and the recorder (staging.existingClaim).
 Each include renders nothing without a claim. */}}
 {{- define "savetube.stagingEnv" -}}
 {{- if .Values.staging.existingClaim -}}

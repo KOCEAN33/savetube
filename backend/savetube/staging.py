@@ -1,6 +1,6 @@
 """Batch moves from staging into the tree.
 
-Archive downloads work on a staging volume, so the archive's disks stay quiet
+Downloads and recordings work on a staging volume, so the archive's disks stay quiet
 while bytes trickle in. A finished video waits there as `staged`, and this
 moves the waiting videos into the tree together, in one burst of writes."""
 

@@ -50,11 +50,14 @@ spec:
               env:
                 {{- include "savetube.dbEnv" (dict "root" . "process" "recorder") | nindent 16 }}
                 {{- include "savetube.archiveEnv" . | nindent 16 }}
+                {{- include "savetube.stagingEnv" . | nindent 16 }}
               securityContext:
                 {{- include "savetube.containerSecurityContext" . | nindent 16 }}
               volumeMounts:
                 {{- include "savetube.archiveMounts" . | nindent 16 }}
+                {{- include "savetube.stagingMount" . | nindent 16 }}
               resources:
                 {{- toYaml .Values.recorder.resources | nindent 16 }}
           volumes:
             {{- include "savetube.archiveVolumes" . | nindent 12 }}
+            {{- include "savetube.stagingVolume" . | nindent 12 }}

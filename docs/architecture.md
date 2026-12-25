@@ -40,7 +40,7 @@ Each process reads its database URL from its own Secret.
 
 ```
 <channel name> [<channel id>]/{videos,shorts,lives,members}/<YYYY-MM-DD> <title> [<video id>]/
-.incoming/       downloads and recordings in progress, and recorder outcomes
+.incoming/       recorder outcomes, moves from staging, and work in progress without staging
 .originals/      files a replace or a re-encode moved aside, until their keep ends
 .encode/         media-encoder's job folders, also a Samba share
 ```
@@ -54,7 +54,7 @@ A video directory holds the media named `<video id>.<ext>`, its audio-only copy,
 - A playlist is a relation, not a directory. A video sits once, under its uploader's channel, and each playlist stays its own source so the video-to-source links keep playlist membership.
 - A channel's directory name is fixed at its first add. A later rename on YouTube changes the display name only, never the path.
 - Only directory names carry a title, so only they need the filename byte cap.
-- A download lands in `.incoming/` on the same dataset, or on the staging volume, and enters the tree by rename, so a half-written file never appears in the tree.
+- A download or recording lands in `.incoming/` on the same dataset, or on the staging volume, and enters the tree by rename, so a half-written file never appears in the tree.
 - A recording never waits on the database. A recorder writes only its progress to the database and its outcome to a file the scheduler applies, so a database outage costs no live. A recording of a stream with no VOD is the only copy and is never replaced away.
 - A user action that asks the scheduler to act now goes over HTTP, never through a database flag the loop picks up.
 - Detection latency costs nothing on a running stream with DVR, which records from its first second anyway. It costs footage on a DVR-off stream.
@@ -75,5 +75,5 @@ A video directory holds the media named `<video id>.<ext>`, its audio-only copy,
 
 - Logging: logfmt lines on stderr, one per state change at INFO. WARNING marks a failure savetube handles itself, and ERROR one that needs the operator. The operator reads them with `kubectl logs` or k9s, and Loki keeps them for 30 days. Logs say what runs now and why work waits; metrics and the UI hold history and totals.
 - Notifications: Discord gets only what loses content unless the user acts before opening the dashboard. Everything else the user must act on or know was lost waits in the Needs attention card on Home, one entry per cause. A failure that a poll or a resume handles shows on Downloads only.
-- Staging: with a staging volume set, archive downloads write to quiet disks and move into the tree in batches, because the archive's disks are loud while a download writes for hours.
+- Staging: with a staging volume set, downloads and recordings write to quiet disks and move into the tree in batches, because the archive's disks are loud while one writes for hours. A recording's retry works on the archive instead, since a full staging would fail it again and the live cannot be recorded twice.
 - Stack: Python with FastAPI, SQLAlchemy async on psycopg 3, alembic, and procrastinate, managed by uv. The database is reached through PgBouncer in transaction mode (docs/traps.md).

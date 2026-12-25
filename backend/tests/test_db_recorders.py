@@ -77,18 +77,24 @@ async def _settle(settings, existing):
     return await _rows(settings)
 
 
+def _staging(settings):
+    return settings.model_copy(update={"staging_root": settings.archive_root.parent / "staging"})
+
+
 def _outcome(settings, job_id, **outcome):
     """An outcome file as a recorder leaves it."""
     settings.incoming_root.mkdir(parents=True, exist_ok=True)
     (settings.incoming_root / f"{job_id}.json").write_text(json.dumps(outcome))
 
 
-def _recorded(settings, job_id, video_id):
+def _recorded(settings, job_id, video_id, **outcome):
     """A finished recording of `video_id` in its working directory, and its outcome."""
-    work = settings.incoming_root / str(job_id)
+    root = settings.download_root if outcome.get("staged") else settings.incoming_root
+    work = root / str(job_id)
     work.mkdir(parents=True)
     (work / f"{video_id}.mkv").write_bytes(b"recording")
-    _outcome(settings, job_id, outcome="recorded", info={**INFO, "id": video_id}, checks=None)
+    info = {**INFO, "id": video_id}
+    _outcome(settings, job_id, outcome="recorded", info=info, checks=None, **outcome)
 
 
 @pytest.mark.anyio
@@ -233,6 +239,28 @@ async def test_an_outcome_the_database_refused_is_applied_on_the_next_tick(setti
     stored = settings.archive_root / videos["v1"].dir_path / "v1.mkv"
     assert stored.read_bytes() == b"recording"
     assert not (settings.incoming_root / "1.json").exists()
+
+
+@pytest.mark.anyio
+async def test_a_staged_recording_survives_a_commit_the_database_refused(settings, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    staged = _staging(settings)
+    _record_rows(staged, (1, "running", "NULL"))
+    _recorded(staged, 1, "v1", staged=True)
+
+    async def refused(self):
+        raise ConnectionError("the database is down")
+
+    with monkeypatch.context() as m:
+        m.setattr(AsyncSession, "commit", refused)
+        with pytest.raises(ConnectionError):
+            await _settle(staged, {1: "succeeded"})
+
+    jobs, videos = await _settle(staged, {1: "succeeded"})
+    assert jobs[1].state is JobState.SUCCEEDED
+    assert videos["v1"].state is VideoState.STAGED
+    assert (staged.staging_root / "ready" / "v1" / "v1.mkv").read_bytes() == b"recording"
 
 
 @pytest.mark.anyio
@@ -382,14 +410,38 @@ async def test_a_blocked_recording_fails_like_any_other_failure(settings):
 
 
 @pytest.mark.anyio
-async def test_a_recording_does_not_use_staging(settings):
-    staged = settings.model_copy(update={"staging_root": settings.archive_root.parent / "staging"})
+async def test_a_recording_works_on_staging_and_waits_there_for_the_move(settings):
+    staged = _staging(settings)
     _record_rows(staged, (1, "queued", "NULL"))
     runner = _Steps(_records_v1)
     await _record_live(staged, runner)
     jobs, videos = await _rows(staged)
-    assert _home(runner.calls[0]) == staged.incoming_root / "1"
+    assert _home(runner.calls[0]) == staged.staging_root / "incoming" / "1"
+    assert jobs[1].state is JobState.SUCCEEDED
+    assert videos["v1"].state is VideoState.STAGED
+    assert (staged.staging_root / "ready" / "v1" / "v1.mkv").read_bytes() == b"recording"
+    assert not (staged.archive_root / videos["v1"].dir_path).exists()
+
+
+@pytest.mark.anyio
+async def test_a_recording_retried_on_the_archive_goes_straight_into_the_tree(settings):
+    staged = _staging(settings)
+    _record_rows(staged, (1, "queued", "NULL"))
+    _outcome(staged, 1, outcome="failed", error="No space left on device")
+    await _record_live(staged, _Steps(_records_v1))
+    _, videos = await _rows(staged)
     assert videos["v1"].state is VideoState.COMPLETE
     stored = staged.archive_root / videos["v1"].dir_path / "v1.mkv"
     assert stored.read_bytes() == b"recording"
-    assert not staged.staging_root.exists() or not any(staged.staging_root.rglob("*"))
+
+
+@pytest.mark.anyio
+async def test_a_dead_recorder_leaves_no_parts_on_staging(settings):
+    staged = _staging(settings)
+    _record_rows(staged, (1, "running", "NULL"))
+    work = staged.staging_root / "incoming" / "1"
+    work.mkdir(parents=True)
+    (work / "v1.f299.mp4.part").write_bytes(b"part")
+    jobs, _ = await _settle(staged, {1: "failed"})
+    assert jobs[1].state is JobState.MISSED
+    assert not work.exists()

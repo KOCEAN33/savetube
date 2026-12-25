@@ -77,6 +77,26 @@ async def test_a_retry_starts_from_an_empty_directory_with_no_outcome(settings):
 
 
 @pytest.mark.anyio
+async def test_a_retry_after_a_failure_on_staging_records_on_the_archive(settings):
+    staged = settings.model_copy(update={"staging_root": settings.archive_root.parent / "staging"})
+
+    async def full(params, report):
+        (Path(params["paths"]["home"]) / "v1.f299.mp4.part").write_bytes(b"part")
+        raise DownloadFailed("[Errno 28] No space left on device")
+
+    runner = _Steps(full, _recording)
+    with pytest.raises(DownloadFailed):
+        await _record(staged, runner)
+    await _record(staged, runner)
+    assert [c["paths"]["home"] for c in runner.calls] == [
+        str(staged.staging_root / "incoming" / "1"),
+        str(staged.archive_root / ".incoming" / "1"),
+    ]
+    assert not (staged.staging_root / "incoming" / "1").exists()
+    assert (staged.archive_root / ".incoming" / "1" / "v1.mkv").read_bytes() == b"recording"
+
+
+@pytest.mark.anyio
 async def test_a_stream_still_upcoming_a_day_past_its_start_writes_not_started(settings):
     async def never_starts(params, report):
         raise NotStarted("ERROR: [youtube] v1: This live event will begin in a few moments.")

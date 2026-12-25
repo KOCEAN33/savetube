@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr("postgres://savetube@127.0.0.1:5432/savetube")
 
     archive_root: Path = Path("/archive")
-    # A volume on quiet disks for archive downloads. Finished ones wait there
+    # A volume on quiet disks for downloads and recordings. Finished ones wait there
     # and move into the tree in batches (`savetube.staging.move_staged`).
     # Unset downloads into the archive's `.incoming/`.
     staging_root: Path | None = None
@@ -114,18 +114,20 @@ class Settings(BaseSettings):
 
     @property
     def incoming_root(self) -> Path:
-        """Recordings, and staged videos on their way into the tree. On the
-        archive's filesystem, so the last step into the tree is a rename."""
+        """Recorder outcomes, retried recordings, and staged videos on their way
+        into the tree. On the archive's filesystem, so the last step into the
+        tree is a rename."""
         return self.archive_root / ".incoming"
 
     @property
     def download_root(self) -> Path:
-        """Where an archive download works, one directory per video."""
+        """Where an archive download works, one directory per video, and a
+        recording's first attempt, one per job."""
         return self.staging_root / "incoming" if self.staging_root else self.incoming_root
 
     @property
     def ready_root(self) -> Path | None:
-        """Where a finished archive download waits for the move into the tree,
+        """Where a finished download or recording waits for the move into the tree,
         or None without staging."""
         return self.staging_root / "ready" if self.staging_root else None
 
