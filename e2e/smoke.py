@@ -159,7 +159,9 @@ def check_downloads(page: Page) -> str:
     settle(page)
 
     expect(page.get_by_role("row").filter(has_text="Removed upload")).to_contain_text("gone")
-    retry = page.get_by_role("button", name="Retry", exact=True)
+    # Its newest failure waits a week for the next poll that retries it.
+    broken = page.get_by_role("row").filter(has_text="Broken upload")
+    retry = broken.get_by_role("button", name="Retry", exact=True)
     expect(retry).to_have_count(1)
     if SHOTS:
         page.screenshot(path=f"{SHOTS}/downloads-failed.png", full_page=True)

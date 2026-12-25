@@ -24,11 +24,14 @@ from savetube.config import Settings
 from savetube.db.migrate import migrate
 from savetube.db.models import (
     Channel,
+    CookieProfile,
     DownloadSettings,
     FormatWatch,
     Job,
     JobKind,
     JobState,
+    ListingEntry,
+    MissReason,
     Source,
     SourceKind,
     StorageSample,
@@ -312,6 +315,48 @@ def seed(session: Session, archive_root: Path) -> dict:
             date(2026, 10, 10),
             state=VideoState.FAILED,
         ),
+        # One failed video per next event of a job (savetube.next_event), besides
+        # the queued "Waiting upload", whose interrupted run resumes.
+        video(
+            "e2eNext0001",
+            MAIN,
+            VideoType.VIDEOS,
+            "Flaky upload",
+            date(2026, 10, 11),
+            state=VideoState.FAILED,
+        ),
+        video(
+            "e2eDrop0001",
+            MAIN,
+            VideoType.VIDEOS,
+            "Unlisted upload",
+            date(2026, 10, 8),
+            state=VideoState.FAILED,
+        ),
+        video(
+            "e2eMembr002",
+            MAIN,
+            VideoType.MEMBERS,
+            "Members talk 12",
+            date(2026, 10, 12),
+            state=VideoState.FAILED,
+        ),
+        video(
+            "e2eMembr003",
+            MAIN,
+            VideoType.MEMBERS,
+            "Members talk 13",
+            date(2026, 10, 13),
+            state=VideoState.FAILED,
+        ),
+        video(
+            "e2eMiss0001",
+            MAIN,
+            VideoType.LIVES,
+            "Missed stream",
+            date(2026, 10, 14),
+            state=VideoState.FAILED,
+        ),
         video(
             "e2eGone0001",
             MAIN,
@@ -343,12 +388,74 @@ def seed(session: Session, archive_root: Path) -> dict:
         if v.channel_id == MAIN:
             source = tab_streams if v.type is VideoType.LIVES else tab_videos
             session.add(VideoSource(video_id=v.id, source_id=source.id))
+            # The last poll's listing. Polls retry only what it still holds.
+            if v.id not in {"e2eDrop0001", "e2eMiss0001"}:
+                session.add(
+                    ListingEntry(
+                        source_id=source.id, video_id=v.id, channel_id=MAIN, title=v.title
+                    )
+                )
     session.add(VideoSource(video_id="e2eVideo002", source_id=playlist.id))
     session.add(VideoSource(video_id="e2eOther001", source_id=other_tab.id))
 
+    def failed(vid, log_tail, hours, kind=JobKind.ARCHIVE, **kw):
+        ended = NOW - timedelta(hours=hours)
+        return Job(
+            kind=kind,
+            state=JobState.FAILED,
+            video_id=vid,
+            attempts=1,
+            log_tail=log_tail,
+            started_at=ended,
+            finished_at=ended,
+            **kw,
+        )
+
+    members_only = (
+        "ERROR: [youtube] {}: Join this channel to get access to members-only content"
+        " like this video, and other exclusive perks."
+    )
+    # A signed-out profile, which is no member of any channel.
+    session.add(
+        CookieProfile(name="members-main", seen_at=NOW, account_checked_at=NOW - timedelta(hours=4))
+    )
+    session.add_all(
+        [
+            failed("e2eNext0001", "network error, no progress: The read timed out", 1),
+            failed("e2eDrop0001", "ERROR: [youtube] e2eDrop0001: Postprocessing failed", 6),
+            failed("e2eMembr002", members_only.format("e2eMembr002"), 5),
+            failed("e2eMembr003", members_only.format("e2eMembr003"), 4),
+            # A replace the user picked. Nothing repeats it.
+            failed(
+                "e2eShort001", "The downloaded file is empty", 7, JobKind.REPLACE,
+                format_id="251", manual=True,
+            ),
+            Job(
+                kind=JobKind.RECORD,
+                state=JobState.MISSED,
+                video_id="e2eMiss0001",
+                miss_reason=MissReason.ENDED_BEFORE_DETECTION,
+                finished_at=NOW - timedelta(days=1),
+            ),
+            # The third failure makes polls wait a week.
+            failed("e2eFail0001", "ERROR: [youtube] e2eFail0001: Video unavailable", 14),
+            failed("e2eFail0001", "ERROR: [youtube] e2eFail0001: Video unavailable", 8),
+        ]
+    )
+    session.flush()
     session.add_all(
         [
             Job(kind=JobKind.ARCHIVE, state=JobState.QUEUED, video_id="e2ePend0001"),
+            # The run a stopped worker left. The queued job above resumes it.
+            Job(
+                kind=JobKind.ARCHIVE,
+                state=JobState.INTERRUPTED,
+                video_id="e2ePend0001",
+                attempts=1,
+                log_tail="worker stopped during the download",
+                started_at=NOW - timedelta(hours=1),
+                finished_at=NOW - timedelta(minutes=40),
+            ),
             # Waits behind the running download, and lists among the downloads.
             Job(
                 kind=JobKind.REPLACE,
@@ -376,7 +483,7 @@ def seed(session: Session, archive_root: Path) -> dict:
                 kind=JobKind.ARCHIVE,
                 state=JobState.FAILED,
                 video_id="e2eFail0001",
-                attempts=3,
+                attempts=1,
                 log_tail="ERROR: [youtube] e2eFail0001: Video unavailable",
                 started_at=NOW - timedelta(hours=2),
                 finished_at=NOW - timedelta(hours=2),
