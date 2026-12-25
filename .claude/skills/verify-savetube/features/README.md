@@ -42,6 +42,6 @@ The map holds user paths, stable handles, required state, commands, and observab
 - [Video page](./video.md): playback of a stored video and the format watch card with its replace pick.
 - [Settings](./settings.md): the download limits form, its save bar, and the question before leaving with unsaved changes.
 - [Encode](./encode.md): the re-encoding switch and settings, the two job lists, and a failed row's details.
-- [Shell](./shell.md): the header, the sidebar, tab titles, failed loads, paging, and the stacked rows of a phone.
+- [Shell](./shell.md): the header, the sidebar, tab titles, failed loads, paging, and the stacked rows of a narrow window.
 
 Pages with no recipe: Channel (`/channels/<id>`). `e2e/smoke.py` checks that it renders.

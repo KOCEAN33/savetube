@@ -6,7 +6,7 @@ The Encode page shows the re-encoding switch and its values on one line, the sav
 
 - `encode-switch` turns re-encoding on or off, and saves at once.
 - `encode-settings` opens the values, and saves them through the save bar of the Settings page.
-- `encode-lists` shows the waiting jobs, then the finished ones.
+- `encode-lists` shows the waiting jobs, then the finished ones, as stacked rows in a window under 1280 px.
 - `encode-details` opens a failed row through a button that says whether it is open.
 - `encode-requeue` queues a failed job again.
 
