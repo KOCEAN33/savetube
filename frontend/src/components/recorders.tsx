@@ -1,11 +1,14 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router"
 
 import { Clock } from "@/components/clock"
-import { ChannelLink } from "@/components/job-row"
+import { ChannelLink, JobTitle } from "@/components/job-row"
 import { PageSection, QueryState } from "@/components/query-state"
+import { StackedList, StackedRow } from "@/components/stacked-list"
 import { Badge } from "@/components/ui/badge"
-import { VideoYouTubeLink } from "@/components/youtube-link"
+import { Button } from "@/components/ui/button"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { recorderOf, usePods } from "@/hooks/use-pods"
 import { api, type Job, type Pods } from "@/lib/api"
 import { STEP_LABELS } from "@/lib/channel"
@@ -57,22 +60,13 @@ function PodAlert({ pods, jobId }: { pods: Pods | undefined; jobId: number }) {
 function RecordingRow({ job, pods, now }: { job: Job; pods: Pods | undefined; now: number }) {
   return (
     <li className="flex flex-col gap-1 p-3">
-      <ChannelLink job={job} />
       <div className="flex flex-wrap items-baseline gap-2">
-        {job.video_id ? (
-          <Link
-            className="min-w-0 truncate font-medium hover:underline"
-            title={job.title ?? job.video_id}
-            to={`/videos/${encodeURIComponent(job.video_id)}`}
-          >
-            {job.title ?? job.video_id}
-          </Link>
-        ) : (
-          <span className="font-medium">Job {job.id}</span>
-        )}
-        {job.video_id && <VideoYouTubeLink id={job.video_id} title={job.title} />}
+        <JobTitle job={job} className="min-w-0 truncate font-medium" />
         <PodAlert pods={pods} jobId={job.id} />
       </div>
+      <span className="text-xs text-muted-foreground wrap-anywhere">
+        <ChannelLink job={job} />
+      </span>
       <RecordingProgress job={job} now={now} />
     </li>
   )
@@ -105,44 +99,91 @@ function byStart(a: Job, b: Job) {
   return (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? "") || a.id - b.id
 }
 
+// The streams that show before the control that shows the rest, so a long schedule
+// does not push the failed recordings below it out of sight.
+const NEXT_SCHEDULED = 5
+
+function ScheduledStart({ job }: { job: Job }) {
+  return (
+    <span className="tabular-nums">
+      {job.scheduled_at ? <Clock iso={job.scheduled_at} /> : "live now"}
+    </span>
+  )
+}
+
+// Rows, not a table: the record job table below stays the page's one table.
+function ScheduledRows({ jobs }: { jobs: Job[] }) {
+  if (useIsMobile())
+    return (
+      <StackedList label="Scheduled">
+        {jobs.map((j) => (
+          <StackedRow
+            key={j.id}
+            title={<JobTitle job={j} />}
+            status={
+              <>
+                <ScheduledStart job={j} />
+                {j.channel_id && (
+                  <>
+                    , <ChannelLink job={j} />
+                  </>
+                )}
+              </>
+            }
+          />
+        ))}
+      </StackedList>
+    )
+  return (
+    <ul aria-label="Scheduled" className="flex flex-col divide-y">
+      {jobs.map((j) => (
+        <li key={j.id} className="flex items-baseline gap-3 p-3 text-sm">
+          <span className="w-24 shrink-0">
+            <ScheduledStart job={j} />
+          </span>
+          <JobTitle job={j} className="min-w-0 flex-1 truncate font-medium" />
+          <span className="max-w-1/3 truncate text-xs text-muted-foreground">
+            <ChannelLink job={j} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function ScheduledSection() {
+  const [all, setAll] = useState(false)
   const queued = useQuery({
     queryKey: queryKeys.scheduledRecords(),
-    queryFn: () => api.jobs({ kind: ["record"], state: ["queued"] }),
+    // The API answers the newest rows first, so a short page could miss the next stream.
+    queryFn: () => api.jobs({ kind: ["record"], state: ["queued"], limit: 500 }),
     refetchInterval: IDLE_REFETCH_MS,
   })
   return (
     <PageSection title="Scheduled">
       <QueryState query={queued}>
-        {(jobs) =>
-          jobs.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">No live is scheduled.</p>
-          ) : (
-            // A list, not a table: the record job table below stays the page's one table.
-            <ul className="flex flex-col divide-y">
-              {[...jobs].sort(byStart).map((j) => (
-                <li key={j.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
-                  <span className="w-24 shrink-0 tabular-nums">
-                    {j.scheduled_at ? <Clock iso={j.scheduled_at} /> : "live now"}
-                  </span>
-                  {j.video_id ? (
-                    <Link
-                      className="min-w-0 flex-1 truncate font-medium hover:underline"
-                      title={j.title ?? j.video_id}
-                      to={`/videos/${encodeURIComponent(j.video_id)}`}
-                    >
-                      {j.title ?? j.video_id}
-                    </Link>
-                  ) : (
-                    <span className="flex-1 font-medium">Job {j.id}</span>
-                  )}
-                  {j.video_id && <VideoYouTubeLink id={j.video_id} title={j.title} />}
-                  <ChannelLink job={j} />
-                </li>
-              ))}
-            </ul>
+        {(jobs) => {
+          if (jobs.length === 0)
+            return <p className="p-3 text-sm text-muted-foreground">No live is scheduled.</p>
+          const sorted = [...jobs].sort(byStart)
+          return (
+            <>
+              <ScheduledRows jobs={all ? sorted : sorted.slice(0, NEXT_SCHEDULED)} />
+              {jobs.length > NEXT_SCHEDULED && (
+                <div className="border-t p-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-expanded={all}
+                    onClick={() => setAll(!all)}
+                  >
+                    {all ? `Show the next ${NEXT_SCHEDULED}` : `Show all ${jobs.length}`}
+                  </Button>
+                </div>
+              )}
+            </>
           )
-        }
+        }}
       </QueryState>
     </PageSection>
   )
