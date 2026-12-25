@@ -242,7 +242,7 @@ def check_attention(page: Page) -> str:
     serve_attention(page, entries)
     page.set_viewport_size({"width": 320, "height": 640})
     page.goto(BASE + "/")
-    channel = f"/channels/{MANIFEST['channel_id']}?tab=downloads"
+    channel = f"/channels/{MANIFEST['channel_id']}?tab=settings"
     lines = expect_lines(
         page,
         [
@@ -328,7 +328,7 @@ def check_attention_groups(page: Page) -> str:
     ]
     sent = serve_attention(page, entries)
     page.goto(BASE + "/")
-    channel = f"/channels/{MANIFEST['channel_id']}?tab=downloads"
+    channel = f"/channels/{MANIFEST['channel_id']}?tab=settings"
     failed = "/downloads?state=failed"
     lines = expect_lines(
         page,
@@ -641,23 +641,23 @@ def check_search(page: Page) -> str:
     box = page.get_by_role("textbox", name="Search titles")
     links = page.locator("main tbody a[href^='/videos/']")
     before = page.evaluate("history.length")
-    box.press_sequentially("other channel", delay=30)
+    box.press_sequentially("playable smoke", delay=30)
     expect(links).to_have_count(1)
     # The page of the longer list goes with its text.
-    expect(page).to_have_url(BASE + "/videos?q=other+channel")
-    expect(box).to_have_value("other channel")
+    expect(page).to_have_url(BASE + "/videos?q=playable+smoke")
+    expect(box).to_have_value("playable smoke")
     assert page.evaluate("history.length") == before, "typing added history entries"
     links.click()
-    expect(page).to_have_url(re.compile(r"/videos/e2eOther001$"))
+    expect(page).to_have_url(BASE + f"/videos/{MANIFEST['video_id']}")
     page.go_back()
-    expect(box).to_have_value("other channel")
+    expect(box).to_have_value("playable smoke")
     expect(links).to_have_count(1)
     # The sidebar link opens the list without a filter, on the page that is already open.
     page.get_by_role("link", name="Videos", exact=True).click()
     expect(box).to_have_value("")
     expect(links.nth(1)).to_be_visible()
     page.go_back()
-    expect(box).to_have_value("other channel")
+    expect(box).to_have_value("playable smoke")
     expect(links).to_have_count(1)
     settle(page)
     return "filtered while typing, restored by back"
@@ -967,8 +967,17 @@ def check_channel_search(page: Page) -> str:
     expect(page.get_by_text("Row 0", exact=True)).to_be_visible()
     # The header's link is the only one to YouTube.
     expect(page.locator("main a[target=_blank]")).to_have_count(1)
+    settle(page)
+    asked = []
+    page.on("request", lambda r: path_of(r.url) == "/api/videos" and asked.append(query_of(r.url)))
     page.go_back()
     expect(box).to_have_value("abc")
+    expect(page.get_by_text("Row 30 abc", exact=True)).to_be_visible()
+    # Longer than the pause that ends typing.
+    page.wait_for_timeout(500)
+    # The tab counts ask for one video.
+    stale = [q for q in asked if q["limit"] != ["1"] and q.get("q") != ["abc"]]
+    assert not stale, f"back loads the list without its search: {stale}"
     expect(page.locator("main a[target=_blank]")).to_have_count(1)
 
     page.goto(f"{channel}?tab=playlists")
@@ -1001,6 +1010,11 @@ def check_channel_settings(page: Page) -> str:
     expect(page).to_have_url(settings)
     for name in ["What to archive", "Title words", "Download settings"]:
         expect(main.get_by_role("heading", name=name)).to_be_visible()
+    # An entry ahead, for the forward button.
+    tabs.first.click()
+    expect(page).to_have_url(channel)
+    page.go_back()
+    expect(page).to_have_url(settings)
 
     ask = page.get_by_role("dialog", name="Leave without saving?")
     keep = ask.get_by_role("button", name="Keep editing")
@@ -1009,10 +1023,11 @@ def check_channel_settings(page: Page) -> str:
     day = "2020-02-03" if cutoff.input_value() != "2020-02-03" else "2020-02-04"
     cutoff.fill(day)
     expect(bar.get_by_role("status")).to_have_text("1 unsaved change")
-    for go in [tabs.first.click, page.go_back]:
+    for go in [tabs.first.click, page.go_back, page.go_forward]:
         go()
         expect(ask).to_be_visible()
         keep.click()
+        expect(ask).to_have_count(0)
         expect(page).to_have_url(settings)
         expect(cutoff).to_have_value(day)
     bar.get_by_role("button", name="Save").click()
@@ -1063,7 +1078,7 @@ def check_channel_settings(page: Page) -> str:
     main.get_by_role("button", name="Queue new videos", exact=True).click()
     expect(main.get_by_role("button", name="Stop queueing new videos")).to_be_enabled()
     settle(page)
-    return "asks on a tab, back and another source, saves the cutoff and the interval"
+    return "asks on a tab, back, forward and another source, saves the cutoff and the interval"
 
 
 def check_channel_narrow(page: Page) -> str:
@@ -1082,14 +1097,22 @@ def check_channel_narrow(page: Page) -> str:
         page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}?tab={tab}")
         expect(page.get_by_role("radiogroup", name="Channel section")).to_be_visible()
         settle(page)
-        boxes = [(c, c.bounding_box()) for c in controls.all()]
-        cut = [
-            c.evaluate("e => e.outerHTML.slice(0, 200)")
-            for c, box in boxes
-            if box and (box["x"] < 0 or box["x"] + box["width"] > 320)
-        ]
+        # A section clips what is wider than it, inside the window's edge.
+        cut = controls.evaluate_all(
+            """all => all.filter((e) => {
+                const box = e.getBoundingClientRect()
+                let [left, right] = [0, window.innerWidth]
+                for (let p = e.parentElement; p; p = p.parentElement) {
+                    if (getComputedStyle(p).overflowX !== "clip") continue
+                    const section = p.getBoundingClientRect()
+                    left = Math.max(left, section.left)
+                    right = Math.min(right, section.right)
+                }
+                return box.width > 0 && (box.left < left || box.right > right)
+            }).map((e) => e.outerHTML.slice(0, 200))"""
+        )
         assert not cut, f"{tab} cuts {cut}"
-        counts.append(len(boxes))
+        counts.append(controls.count())
     expect(page.get_by_role("button", name="Remove " + "w" * 100)).to_have_count(2)
     return f"{counts} controls"
 
