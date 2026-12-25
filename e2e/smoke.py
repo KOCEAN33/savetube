@@ -532,23 +532,162 @@ def check_videos(page: Page) -> str:
     # The playable seed video is the one stored as H.264.
     page.goto(BASE + "/videos")
     expect(table).to_be_visible()
-    page.get_by_role("combobox", name="Video codec", exact=True).click()
+    page.get_by_role("button", name="Quality").click()
     with page.expect_response(
         lambda r: path_of(r.url) == "/api/videos" and "vcodec" in query_of(r.url)
     ) as by_codec:
-        page.get_by_role("listbox").get_by_role("option", name="H.264", exact=True).click()
+        page.get_by_role("menuitemradio", name="H.264", exact=True).click()
     assert by_codec.value.ok, f"codec-filtered /api/videos answered {by_codec.value.status}"
     assert query_of(by_codec.value.url)["vcodec"] == ["h264"]
     expect(page).to_have_url(re.compile(r"[?&]vcodec=h264"))
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Quality: H.264")).to_be_visible()
     rows = table.locator("tbody tr")
     expect(rows).to_have_count(1)
     expect(rows.first.locator(f"a[href='/videos/{MANIFEST['video_id']}']")).to_be_visible()
-    expect(rows.first).to_contain_text("1080p30")
     settle(page)
     # A cell outside the links opens the video too, for a video with no title.
-    rows.first.get_by_role("cell", name="1080p30", exact=True).click()
+    rows.first.get_by_role("cell", name="1080p30 H.264", exact=True).click()
     expect(page).to_have_url(BASE + f"/videos/{MANIFEST['video_id']}")
     return f"filter sent channel_name={name!r}, vcodec=h264 listed 1 video, row click opened it"
+
+
+def check_video_list(page: Page) -> str:
+    """State beside the title, its filter, the three sorts, and what a list leaves out."""
+    page.set_viewport_size({"width": 1280, "height": 720})
+    patch_api(
+        page, "/api/channels", lambda rows, _: [{**c, "name": LONG_NAME} for c in rows]
+    )
+    page.goto(BASE + "/videos")
+    table = page.get_by_role("table")
+    row = table.get_by_role("row")
+    failed = row.filter(has_text="Broken upload").get_by_text("failed", exact=True)
+    expect(failed).to_be_visible()
+    assert in_viewport(page, failed), "State is outside a 1280 px window"
+    expect(row.filter(has_text="Downloading upload")).to_contain_text("downloading 42%")
+    complete = row.filter(has_text="Playable smoke video")
+    expect(complete.locator("[data-slot=badge]")).to_have_count(0)
+    channel = complete.get_by_role("link", name=LONG_NAME.strip())
+    expect(channel).to_have_attribute("title", LONG_NAME)
+    assert channel.evaluate("e => e.scrollWidth > e.clientWidth"), "the long name is not cut"
+    expect(table.locator("a[target=_blank]")).to_have_count(0)
+    settle(page)
+
+    def listed(action, **query) -> list[str]:
+        with page.expect_response(
+            lambda r: (
+                path_of(r.url) == "/api/videos"
+                and all(query_of(r.url).get(k) == [v] for k, v in query.items())
+            )
+        ) as answer:
+            action()
+        return [v["title"] for v in answer.value.json()["items"]]
+
+    # The first click on a header puts the most first, the second the least.
+    for column, orders in {
+        "Size": ("largest", "smallest"),
+        "Duration": ("longest", "shortest"),
+        "Uploaded": ("newest", "oldest"),
+    }.items():
+        head = table.get_by_role("columnheader", name=column)
+        for order, direction in zip(orders, ("descending", "ascending"), strict=True):
+            titles = listed(head.get_by_role("button").click, order=order)
+            expect(head).to_have_attribute("aria-sort", direction)
+            expect(row.nth(1)).to_contain_text(titles[0])
+    expect(page).to_have_url(re.compile(r"[?&]order=oldest"))
+
+    def choose_failed():
+        page.get_by_role("combobox", name="State", exact=True).click()
+        page.get_by_role("option", name="failed", exact=True).click()
+
+    titles = listed(choose_failed, state="failed")
+    assert "Broken upload" in titles and "Playable smoke video" not in titles, titles
+    expect(row).to_have_count(len(titles) + 1)
+    expect(page).to_have_url(re.compile(r"[?&]state=failed"))
+    settle(page)
+
+    # A value the API does not take falls back to no filter.
+    page.goto(BASE + "/videos?state=nope&vcodec=hevc&order=up&height=1&type=x")
+    expect(row.nth(1)).to_be_visible()
+    settle(page)
+
+    page.set_viewport_size({"width": 375, "height": 720})
+    videos = page.get_by_role("list", name="Videos").get_by_role("listitem")
+    expect(videos.filter(has_text="Broken upload")).to_contain_text("failed")
+    expect(page.get_by_role("table")).to_have_count(0)
+    return f"3 columns sort both ways, {len(titles)} failed videos, rows on a phone"
+
+
+def check_search(page: Page) -> str:
+    """The search filters while typing, lives in the URL, and returns with the back button."""
+    page.goto(BASE + "/videos")
+    settle(page)
+    box = page.get_by_role("textbox", name="Search titles")
+    links = page.locator("main tbody a[href^='/videos/']")
+    before = page.evaluate("history.length")
+    box.press_sequentially("other channel", delay=30)
+    expect(links).to_have_count(1)
+    expect(page).to_have_url(re.compile(r"[?&]q=other\+channel$"))
+    expect(box).to_have_value("other channel")
+    assert page.evaluate("history.length") == before, "typing added history entries"
+    links.click()
+    expect(page).to_have_url(re.compile(r"/videos/e2eOther001$"))
+    page.go_back()
+    expect(box).to_have_value("other channel")
+    expect(links).to_have_count(1)
+    # The sidebar link opens the list without a filter, on the page that is already open.
+    page.get_by_role("link", name="Videos", exact=True).click()
+    expect(box).to_have_value("")
+    expect(links.nth(1)).to_be_visible()
+    page.go_back()
+    expect(box).to_have_value("other channel")
+    expect(links).to_have_count(1)
+    settle(page)
+    return "filtered while typing, restored by back"
+
+
+def check_back_link(page: Page) -> str:
+    """The video page links back to the list it was opened from, with its filters."""
+    video = f"/videos/{MANIFEST['video_id']}"
+    channel = f"/channels/{MANIFEST['channel_id']}"
+    back = page.get_by_role("link", name=re.compile("^Back to "))
+    lists = {
+        "/videos?type=videos&order=oldest": "Videos",
+        f"{channel}?tab=videos": "E2E Main",
+        "/downloads?fpage=1": "Downloads",
+    }
+    for path, name in lists.items():
+        page.goto(BASE + path)
+        page.locator(f"main a[href='{video}']").first.click()
+        expect(page).to_have_url(BASE + video)
+        expect(back).to_have_attribute("href", path)
+        expect(back).to_have_text(f"Back to {name}")
+        settle(page)
+    page.reload()
+    expect(back).to_have_attribute("href", "/downloads?fpage=1")
+    back.click()
+    expect(page).to_have_url(BASE + "/downloads?fpage=1")
+
+    # Each visit keeps its own list: a later one does not change where an earlier leads.
+    page.goto(BASE + "/videos?type=videos")
+    page.locator(f"main a[href='{video}']").first.click()
+    expect(back).to_have_attribute("href", "/videos?type=videos")
+    page.get_by_role("link", name="Downloads", exact=True).click()
+    page.locator(f"main a[href='{video}']").first.click()
+    expect(back).to_have_attribute("href", "/downloads")
+    page.go_back()
+    page.go_back()
+    expect(back).to_have_attribute("href", "/videos?type=videos")
+    settle(page)
+
+    page.goto(BASE + "/videos?type=videos")
+    with page.context.expect_page() as opened:
+        page.locator(f"main a[href='{video}']").first.click(modifiers=["ControlOrMeta"])
+    expect(opened.value.get_by_role("link", name="Back to Videos")).to_have_attribute(
+        "href", "/videos"
+    )
+    settle(opened.value)
+    return f"{len(lists)} lists, a reload, history and a new tab"
 
 
 def check_live(page: Page) -> str:
@@ -1232,6 +1371,52 @@ def check_video(page: Page) -> str:
     return f"media {status}"
 
 
+def check_player_width(page: Page) -> str:
+    """The player switches between wide and narrow while it plays, and the choice stays."""
+    if not MANIFEST["media"]:
+        return "SKIPPED: no ffmpeg made the media"
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(f"{BASE}/videos/{MANIFEST['video_id']}")
+    player = page.locator("main video")
+    title = page.locator("main").get_by_text("Playable smoke video", exact=True)
+    widen = page.get_by_role("button", name="Wide view")
+    narrow = page.get_by_role("button", name="Narrow view")
+
+    def beside() -> bool:
+        video, text = player.bounding_box(), title.bounding_box()
+        return text["x"] >= video["x"] + video["width"]
+
+    expect(widen).to_be_visible()
+    assert beside(), "the page does not open narrow"
+    small = player.bounding_box()["width"]
+    player.evaluate("v => { v.muted = true; v.loop = true; window.player = v; return v.play() }")
+    widen.click()
+    expect(narrow).to_be_visible()
+    assert not beside(), "the title stays beside a wide player"
+    assert player.bounding_box()["width"] > small + 200, "the player did not grow"
+    kept = player.evaluate("v => v === window.player && !v.paused")
+    assert kept, "the switch stopped the playback"
+
+    page.reload()
+    expect(narrow).to_be_visible()
+    # Too narrow for two columns: no control, and the choice outlives it.
+    page.set_viewport_size({"width": 800, "height": 900})
+    expect(narrow).to_be_hidden()
+    expect(widen).to_be_hidden()
+    page.reload()
+    expect(player).to_be_visible()
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(narrow).to_be_visible()
+    # The card clips what does not fit, so the page itself never scrolls sideways.
+    page.set_viewport_size({"width": 320, "height": 640})
+    expect(page.locator("[data-slot=sidebar][data-state]")).to_have_count(0)
+    for media in [player, page.locator("main audio")]:
+        box = media.bounding_box()
+        assert box["x"] + box["width"] <= 320, "the player is cut on a phone"
+    settle(page)
+    return "same player over the switch, choice kept over reloads and a small window"
+
+
 def check_formats(page: Page) -> str:
     video_id = MANIFEST["video_id"]
     with page.expect_response(
@@ -1240,10 +1425,14 @@ def check_formats(page: Page) -> str:
         page.goto(f"{BASE}/videos/{video_id}")
     assert formats.value.ok, f"formats answered {formats.value.status}"
     card = page.locator("#format-watch")
-    expect(card.get_by_role("button", name="Probe now")).to_be_enabled()
-    # Collapsed until the title opens it.
+    # Collapsed until its title, or the upgrade beside the player, opens it.
+    toggle = card.get_by_role("button", name="Formats")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(card.get_by_role("table")).to_have_count(0)
-    card.get_by_role("button", name="Formats").click()
+    expect(card.get_by_role("button", name="Probe now")).to_have_count(0)
+    page.get_by_role("button", name="Choose format").click()
+    expect(toggle).to_be_focused()
+    expect(card.get_by_role("button", name="Probe now")).to_be_enabled()
     video = card.get_by_role("table", name="Video formats")
     audio = card.get_by_role("table", name="Audio formats")
     expect(video).to_be_visible()
@@ -1907,6 +2096,9 @@ CHECKS = [
     ("Chart", check_chart),
     ("Sources waiting", check_sources_waiting),
     ("Videos", check_videos),
+    ("Video list", check_video_list),
+    ("Search", check_search),
+    ("Back link", check_back_link),
     ("Live", check_live),
     ("Downloads", check_downloads),
     ("Channel", check_channel),
@@ -1922,6 +2114,7 @@ CHECKS = [
     ("Wall", check_wall),
     ("Wall media", check_wall_media),
     ("Video", check_video),
+    ("Player width", check_player_width),
     ("Formats", check_formats),
     ("Narrow", check_narrow),
     ("Sidebar", check_sidebar),
