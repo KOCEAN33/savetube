@@ -1,8 +1,6 @@
 import { useId, useState, type ReactNode } from "react"
-import { ChevronDownIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { DetailsButton } from "@/components/details-button"
 
 // What a list shows in place of its table while `useIsMobile` is true.
 export function StackedList({
@@ -63,16 +61,12 @@ export function StackedRow({
         <div className="ml-auto flex shrink-0 items-center gap-1 empty:hidden">
           {action}
           {details && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={detailsLabel}
-              aria-expanded={open}
-              aria-controls={open ? id : undefined}
-              onClick={() => setOpen(!open)}
-            >
-              <ChevronDownIcon className={cn("transition-transform", open && "rotate-180")} />
-            </Button>
+            <DetailsButton
+              label={detailsLabel}
+              open={open}
+              controls={id}
+              onToggle={() => setOpen(!open)}
+            />
           )}
         </div>
       </div>

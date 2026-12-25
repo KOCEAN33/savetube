@@ -1,11 +1,10 @@
 import { Link } from "react-router"
 
 import { Clock } from "@/components/clock"
-import { ChannelYouTubeLink, VideoYouTubeLink } from "@/components/youtube-link"
 import { type Job } from "@/lib/api"
 import { STEP_LABELS } from "@/lib/channel"
 import { formatBytes, formatDuration } from "@/lib/format"
-
+import { cn } from "@/lib/utils"
 
 function ProgressLine({ job }: { job: Job }) {
   const p = job.progress
@@ -47,18 +46,30 @@ export function ReplaceLabel({ job }: { job: Job }) {
   )
 }
 
-export function ChannelLink({ job }: { job: Job }) {
-  if (!job.channel_id) return <span className="text-xs text-muted-foreground">-</span>
+export function JobTitle({ job, className }: { job: Job; className?: string }) {
+  if (!job.video_id) return <span className={className}>Job {job.id}</span>
   return (
-    <span className="inline-flex w-fit items-center gap-1.5">
-      <Link
-        className="text-xs text-muted-foreground hover:underline"
-        to={`/channels/${encodeURIComponent(job.channel_id)}`}
-      >
-        {job.channel_name ?? job.channel_id}
-      </Link>
-      <ChannelYouTubeLink id={job.channel_id} name={job.channel_name} />
-    </span>
+    <Link
+      className={cn("hover:underline", className)}
+      title={job.title ?? job.video_id}
+      to={`/videos/${encodeURIComponent(job.video_id)}`}
+    >
+      {job.title ?? job.video_id}
+    </Link>
+  )
+}
+
+export function ChannelLink({ job }: { job: Job }) {
+  if (!job.channel_id) return null
+  const name = job.channel_name ?? job.channel_id
+  return (
+    <Link
+      className="hover:underline"
+      title={name}
+      to={`/channels/${encodeURIComponent(job.channel_id)}`}
+    >
+      {name}
+    </Link>
   )
 }
 
@@ -66,24 +77,19 @@ export function ChannelLink({ job }: { job: Job }) {
 export function RunningJob({ job, withChannel = false }: { job: Job; withChannel?: boolean }) {
   return (
     <li className="flex flex-col gap-2 p-3">
-      {withChannel && <ChannelLink job={job} />}
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        {job.video_id ? (
-          <Link
-            className="min-w-0 truncate font-medium hover:underline"
-            title={job.title ?? job.video_id}
-            to={`/videos/${encodeURIComponent(job.video_id)}`}
-          >
-            {job.title ?? job.video_id}
-          </Link>
-        ) : (
-          <span className="font-medium">Job {job.id}</span>
-        )}
-        {job.video_id && <VideoYouTubeLink id={job.video_id} title={job.title} />}
-        {job.kind === "replace" && <ReplaceLabel job={job} />}
-        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+      <div className="flex flex-col gap-0.5">
+        <div className="flex items-baseline gap-2">
+          <JobTitle job={job} className="min-w-0 truncate font-medium" />
+          {job.kind === "replace" && <ReplaceLabel job={job} />}
+        </div>
+        <div className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
+          {withChannel && job.channel_id && (
+            <>
+              <ChannelLink job={job} />,{" "}
+            </>
+          )}
           started <Clock iso={job.started_at} />
-        </span>
+        </div>
       </div>
       <ProgressLine job={job} />
     </li>

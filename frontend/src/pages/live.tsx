@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link, useSearchParams } from "react-router"
 
-import { JobStateCounts, JobsTable } from "@/components/jobs-table"
+import { JobList, JobStateCounts } from "@/components/jobs-table"
 import { Page, PageSection, QueryState } from "@/components/query-state"
 import { RecordingNowSection, ScheduledSection } from "@/components/recorders"
 import { Badge } from "@/components/ui/badge"
@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { usePods } from "@/hooks/use-pods"
-import { api, type JobState } from "@/lib/api"
+import { api } from "@/lib/api"
 import { JOB_STATES } from "@/lib/channel"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { queryKeys } from "@/lib/query-keys"
@@ -23,7 +23,7 @@ const ALL = "all"
 
 export function LivePage() {
   const [params, setParams] = useSearchParams()
-  const state = (params.get("state") as JobState | null) ?? undefined
+  const state = JOB_STATES.find((s) => s === params.get("state"))
   const channels = useQuery({ queryKey: queryKeys.channels(), queryFn: api.channels })
   const jobs = useQuery({
     queryKey: queryKeys.recordJobs(state),
@@ -31,7 +31,6 @@ export function LivePage() {
     refetchInterval: IDLE_REFETCH_MS,
   })
   const pods = usePods()
-  const channelName = new Map(channels.data?.map((c) => [c.id, c.name]))
   const watched = channels.data?.filter((c) => c.watch_lives) ?? []
 
   function setState(value: string) {
@@ -84,10 +83,11 @@ export function LivePage() {
           {(rows) => (
             <>
               <JobStateCounts jobs={rows} />
-              <JobsTable
+              <JobList
+                label="Streams"
                 jobs={rows}
-                channelName={channelName}
                 live
+                withChannel
                 pods={pods.data}
                 empty="No live detected yet."
               />

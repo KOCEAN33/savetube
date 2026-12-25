@@ -1,10 +1,11 @@
-import { Fragment, useState, type MouseEvent } from "react"
+import { Fragment, useState, type MouseEvent, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Link } from "react-router"
 
 import { Clock } from "@/components/clock"
-import { ReplaceLabel } from "@/components/job-row"
+import { DetailsButton } from "@/components/details-button"
+import { ChannelLink, JobTitle, ReplaceLabel } from "@/components/job-row"
 import { ErrorBox } from "@/components/query-state"
+import { StackedList, StackedRow } from "@/components/stacked-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,12 +16,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { ChannelYouTubeLink, VideoYouTubeLink } from "@/components/youtube-link"
 import { useDismiss } from "@/hooks/use-dismiss"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { recorderOf } from "@/hooks/use-pods"
 import { mutations, type Job, type JobState, type MissReason, type Pods } from "@/lib/api"
 import { JOB_STATES, jobStateVariant } from "@/lib/channel"
 import { formatClock, formatDateTime, formatLength } from "@/lib/format"
+import { nextText } from "@/lib/next-event"
 import { queryKeys } from "@/lib/query-keys"
 import { cn } from "@/lib/utils"
 
@@ -31,9 +33,19 @@ const MISS_REASON_LABEL: Record<MissReason, string> = {
 }
 
 // A succeeded or cancelled job's log_tail explains no failure.
-function hasFailureReason(job: Job) {
-  return (job.state === "failed" || job.state === "interrupted") && job.reason !== null
+function failureReason(job: Job): string | null {
+  if (job.state !== "failed" && job.state !== "missed" && job.state !== "interrupted") return null
+  const reasons = [job.miss_reason && MISS_REASON_LABEL[job.miss_reason], job.reason]
+  return reasons.filter(Boolean).join(": ") || null
 }
+
+// The opened row holds what the closed one has no room for: every time of an ended
+// job or of one that waits, the log, and Dismiss.
+function hasDetails(job: Job) {
+  return job.finished_at !== null || job.dismissable || job.deferred_until !== null
+}
+
+const detailsLabel = (job: Job) => `Details of ${job.title ?? job.video_id ?? job.id}`
 
 export function JobStateCounts({ jobs }: { jobs: Job[] }) {
   const counts = new Map<JobState, number>()
@@ -72,42 +84,66 @@ function liveLength(job: Job): string {
   return formatLength((end - Date.parse(job.started_at)) / 1000)
 }
 
+function recorderAlerts(pods: Pods | undefined, jobId: number): string {
+  const recorder = recorderOf(pods, jobId)
+  if (!recorder) return ""
+  return [
+    recorder.status === "failed" && "failed",
+    recorder.restarts > 0 &&
+      `${recorder.restarts} ${recorder.restarts === 1 ? "retry" : "retries"}`,
+  ]
+    .filter(Boolean)
+    .join(", ")
+}
+
 // The recorder Job's number is the record job's id. A missing Job is one not made
 // yet or one the TTL removed, so only a retry or a failure is worth a word.
 function RecorderCell({ pods, jobId }: { pods: Pods | undefined; jobId: number }) {
   const recorder = recorderOf(pods, jobId)
   if (!recorder) return <span className="text-muted-foreground">-</span>
-  const alerts = [
-    recorder.status === "failed" && "failed",
-    recorder.restarts > 0 &&
-      `${recorder.restarts} ${recorder.restarts === 1 ? "retry" : "retries"}`,
-  ].filter(Boolean)
+  const alerts = recorderAlerts(pods, jobId)
   return (
     <span title={recorder.name}>
       {jobId}
-      {alerts.length > 0 && <span className="ml-2 text-destructive">{alerts.join(", ")}</span>}
+      {alerts && <span className="ml-2 text-destructive">{alerts}</span>}
     </span>
   )
 }
 
-export function JobsTable({
-  jobs,
-  channelName,
-  live = false,
-  pods,
-  empty,
-}: {
+function StateBadge({ job }: { job: Job }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-2">
+      <Badge variant={jobStateVariant(job.state)}>{job.state}</Badge>
+      {job.attempts > 1 && (
+        <span className="text-xs text-muted-foreground" title={`${job.attempts} attempts`}>
+          ×{job.attempts}
+        </span>
+      )}
+    </span>
+  )
+}
+
+interface JobListProps {
+  // Names the list for a screen reader.
+  label: string
   jobs: Job[]
-  // Set to show a channel column.
-  channelName?: Map<string, string>
-  // Record jobs: one start, the length and the recorder Job, in place of the
-  // queued, started and finished times.
+  // Record jobs, whose start, length and recorder Job show too.
   live?: boolean
-  // The recorder Jobs for the live table's Recorder column.
+  // Names each video's uploader, for a list that spans channels.
+  withChannel?: boolean
+  // The recorder Jobs of a live list.
   pods?: Pods
-  empty: string
-}) {
-  const [open, setOpen] = useState<Set<number>>(new Set())
+  empty?: string
+}
+
+interface JobRowsProps extends JobListProps {
+  retryButton: (job: Job) => ReactNode
+  details: (job: Job) => ReactNode
+}
+
+// One page of jobs, as a table, or as stacked rows on a phone.
+export function JobList(props: JobListProps) {
+  const isMobile = useIsMobile()
   const queryClient = useQueryClient()
   // Polls skip a video past its attempts for days, so a failure is retried by hand.
   const retry = useMutation({
@@ -115,217 +151,283 @@ export function JobsTable({
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs() }),
   })
   const dismiss = useDismiss()
-  const columns = (live ? 6 : 5) + (channelName ? 1 : 0)
-  // Fixed widths outside the title, so the queued and finished tables of one
-  // page line up whatever their rows hold. A narrow screen scrolls sideways.
-  const fixed = !live
+  const rows: JobRowsProps = {
+    ...props,
+    retryButton: (j) =>
+      j.retry_now && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={retry.isPending}
+          onClick={() => retry.mutate(j.id)}
+        >
+          Retry now
+        </Button>
+      ),
+    details: (j) => (
+      <JobDetails
+        job={j}
+        withChannel={props.withChannel}
+        busy={dismiss.isPending}
+        onDismiss={() => dismiss.mutate([{ kind: j.dismiss_kind, key: String(j.id) }])}
+      />
+    ),
+  }
   return (
     <>
       {retry.error && <ErrorBox error={retry.error} />}
       {dismiss.error && <ErrorBox error={dismiss.error} />}
-      <Table className={fixed ? "min-w-5xl table-fixed" : undefined}>
-        <TableHeader className="bg-muted">
-          <TableRow>
-            <TableHead>Video</TableHead>
-            {channelName && <TableHead className={fixed ? "w-40" : undefined}>Channel</TableHead>}
-            <TableHead className={fixed ? "w-64" : undefined}>State</TableHead>
-            {live ? (
-              <>
-                <TableHead>Start</TableHead>
-                <TableHead className="text-right">Length</TableHead>
-                <TableHead>Recorder</TableHead>
-              </>
-            ) : (
-              <>
-                <TableHead className="w-28">Queued</TableHead>
-                <TableHead className="w-28">Started</TableHead>
-                <TableHead className="w-28">Finished</TableHead>
-              </>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {jobs.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={columns} className="text-center text-muted-foreground">
-                {empty}
-              </TableCell>
-            </TableRow>
-          )}
-          {jobs.map((j) => {
-            // A click on a failed or interrupted row opens its reason and log_tail below it.
-            const expandable = hasFailureReason(j)
-            const expanded = expandable && open.has(j.id)
-            function toggle(e: MouseEvent) {
-              if ((e.target as HTMLElement).closest("a")) return
-              const next = new Set(open)
-              if (expanded) next.delete(j.id)
-              else next.add(j.id)
-              setOpen(next)
-            }
-            return (
-              <Fragment key={j.id}>
-                <TableRow
-                  className={expandable ? "cursor-pointer" : undefined}
-                  onClick={expandable ? toggle : undefined}
-                >
-                  {/* w-full with max-w-0 gives this column the leftover width and truncates
-                      inside it. min-w-48 keeps a title readable once the other columns fill
-                      a narrow table, which then scrolls sideways. */}
-                  <TableCell className="w-full max-w-0 min-w-48">
-                    {j.video_id ? (
-                      <div className="flex items-center gap-2">
-                        <Link
-                          className="min-w-0 truncate hover:underline"
-                          title={j.title ?? j.video_id}
-                          to={`/videos/${encodeURIComponent(j.video_id)}`}
-                        >
-                          {j.title ?? j.video_id}
-                        </Link>
-                        <VideoYouTubeLink id={j.video_id} title={j.title} iconOnly />
-                        {j.kind === "replace" && <ReplaceLabel job={j} />}
-                      </div>
-                    ) : (
-                      "-"
-                    )}
-                  </TableCell>
-                  {channelName && (
-                    <TableCell>
-                      {j.channel_id ? (
-                        <span
-                          className={cn(
-                            "inline-flex max-w-full items-center gap-1.5",
-                            !fixed && "max-w-48",
-                          )}
-                        >
-                          <Link
-                            className="min-w-0 truncate hover:underline"
-                            title={channelName.get(j.channel_id) ?? j.channel_id}
-                            to={`/channels/${encodeURIComponent(j.channel_id)}`}
-                          >
-                            {channelName.get(j.channel_id) ?? j.channel_id}
-                          </Link>
-                          <ChannelYouTubeLink
-                            id={j.channel_id}
-                            name={channelName.get(j.channel_id)}
-                          />
-                        </span>
-                      ) : (
-                        "-"
-                      )}
-                    </TableCell>
-                  )}
-                  {/* The reason shows on hover and in the opened row, so a closed row stays one line. */}
-                  <TableCell className="whitespace-nowrap">
-                    <Badge
-                      variant={jobStateVariant(j.state)}
-                      aria-expanded={expandable ? expanded : undefined}
-                      title={j.reason ?? undefined}
-                    >
-                      {j.state}
-                    </Badge>
-                    {j.attempts > 1 && (
-                      <span
-                        className="ml-2 text-xs text-muted-foreground"
-                        title={`${j.attempts} attempts`}
-                      >
-                        ×{j.attempts}
-                      </span>
-                    )}
-                    {j.state === "queued" && j.deferred_until && (
-                      <span
-                        className="ml-2 text-xs text-muted-foreground"
-                        title={`Waits until ${formatDateTime(j.deferred_until)}`}
-                      >
-                        until {formatClock(j.deferred_until)}
-                      </span>
-                    )}
-                    {j.miss_reason && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {MISS_REASON_LABEL[j.miss_reason]}
-                      </span>
-                    )}
-                    {j.video_state === "gone" && (
-                      <span
-                        className="ml-2 text-xs text-muted-foreground"
-                        title="YouTube no longer serves this video, so no retry runs."
-                      >
-                        gone
-                      </span>
-                    )}
-                    {j.retry_now && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        className="ml-2"
-                        disabled={retry.isPending}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          retry.mutate(j.id)
-                        }}
-                      >
-                        Retry
-                      </Button>
-                    )}
-                    {j.dismissable && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="ml-2"
-                        disabled={dismiss.isPending}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          dismiss.mutate([{ kind: j.dismiss_kind, key: String(j.id) }])
-                        }}
-                      >
-                        Dismiss
-                      </Button>
-                    )}
-                    {j.dismissed && (
-                      <span className="ml-2 text-xs text-muted-foreground">dismissed</span>
-                    )}
-                  </TableCell>
-                  {live ? (
-                    <>
-                      <TableCell className="tabular-nums">
-                        <LiveStart job={j} />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{liveLength(j)}</TableCell>
-                      <TableCell className="tabular-nums">
-                        <RecorderCell pods={pods} jobId={j.id} />
-                      </TableCell>
-                    </>
-                  ) : (
-                    <>
-                      <TableCell className="truncate tabular-nums">
-                        <Clock iso={j.created_at} />
-                      </TableCell>
-                      <TableCell className="truncate tabular-nums">
-                        <Clock iso={j.started_at} />
-                      </TableCell>
-                      <TableCell className="truncate tabular-nums">
-                        <Clock iso={j.finished_at} />
-                      </TableCell>
-                    </>
-                  )}
-                </TableRow>
-                {expanded && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={columns} className="max-w-0 whitespace-normal">
-                      <p className="mb-1 text-sm font-medium">{j.reason}</p>
-                      {j.log_tail && (
-                        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap break-all">
-                          {j.log_tail}
-                        </pre>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </Fragment>
-            )
-          })}
-        </TableBody>
-      </Table>
+      {isMobile ? <JobStack {...rows} /> : <JobTable {...rows} />}
     </>
+  )
+}
+
+function JobDetails({
+  job,
+  withChannel,
+  busy,
+  onDismiss,
+}: {
+  job: Job
+  withChannel?: boolean
+  busy: boolean
+  onDismiss: () => void
+}) {
+  const reason = failureReason(job)
+  return (
+    <div className="flex flex-col gap-2">
+      {reason && <p className="text-sm font-medium wrap-anywhere">{reason}</p>}
+      {reason && job.log_tail && (
+        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap break-all">
+          {job.log_tail}
+        </pre>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
+          {withChannel && job.channel_id && (
+            <>
+              <ChannelLink job={job} />,{" "}
+            </>
+          )}
+          queued <Clock iso={job.created_at} />, started <Clock iso={job.started_at} />, finished{" "}
+          <Clock iso={job.finished_at} />
+        </span>
+        {job.dismissable && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={onDismiss}>
+            Dismiss
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// A failure's reason, or whose video it is, then the row's one time.
+function JobText({
+  job,
+  withChannel,
+  live,
+}: {
+  job: Job
+  withChannel?: boolean
+  live?: boolean
+}) {
+  const reason = failureReason(job)
+  return (
+    <>
+      {reason
+        ? `${reason}, `
+        : withChannel &&
+          job.channel_id && (
+            <>
+              {/* A long name is cut, so the time after it stays in sight. */}
+              <span className="inline-block max-w-full truncate align-bottom">
+                <ChannelLink job={job} />,
+              </span>{" "}
+            </>
+          )}
+      <span className="tabular-nums">
+        {live && (job.started_at || job.scheduled_at) ? (
+          <>
+            <LiveStart job={job} />
+            {job.started_at && `, ${liveLength(job)} long`}
+          </>
+        ) : job.state === "queued" && job.deferred_until ? (
+          <>
+            waits until <Clock iso={job.deferred_until} />
+          </>
+        ) : (
+          <Clock iso={job.finished_at ?? job.created_at} />
+        )}
+      </span>
+      {job.dismissed && ", dismissed"}
+    </>
+  )
+}
+
+function JobStack({
+  label,
+  jobs,
+  live,
+  withChannel,
+  pods,
+  empty,
+  retryButton,
+  details,
+}: JobRowsProps) {
+  return (
+    <StackedList label={label} empty={empty}>
+      {jobs.map((j) => {
+        const next = nextText(j)
+        const alerts = recorderAlerts(pods, j.id)
+        return (
+          <StackedRow
+            key={j.id}
+            title={<JobTitle job={j} />}
+            state={<StateBadge job={j} />}
+            status={<JobText job={j} withChannel={withChannel} live={live} />}
+            action={retryButton(j)}
+            note={
+              (next || alerts || j.kind === "replace") && (
+                <>
+                  {next && <div className="text-sm">{next}</div>}
+                  {j.kind === "replace" && <ReplaceLabel job={j} />}
+                  {alerts && <div className="text-destructive">recorder {alerts}</div>}
+                </>
+              )
+            }
+            details={hasDetails(j) ? details(j) : undefined}
+            detailsLabel={detailsLabel(j)}
+          />
+        )
+      })}
+    </StackedList>
+  )
+}
+
+function JobTable({
+  label,
+  jobs,
+  live,
+  withChannel,
+  pods,
+  empty,
+  retryButton,
+  details,
+}: JobRowsProps) {
+  const [open, setOpen] = useState<Set<number>>(new Set())
+  const columns = live ? 8 : 4
+  function toggle(id: number) {
+    const next = new Set(open)
+    if (!next.delete(id)) next.add(id)
+    setOpen(next)
+  }
+  return (
+    // Fixed widths outside the title, so the queued and finished tables of one
+    // page line up whatever their rows hold. A narrow screen scrolls sideways.
+    <Table
+      aria-label={label}
+      className={cn("table-fixed", live ? "min-w-4xl" : "min-w-2xl")}
+    >
+      <TableHeader className="bg-muted">
+        <TableRow>
+          <TableHead>Video</TableHead>
+          {live && <TableHead className="w-28">Channel</TableHead>}
+          <TableHead className="w-28">State</TableHead>
+          <TableHead className={live ? "w-52" : "w-2/5"}>Details</TableHead>
+          {live && (
+            <>
+              <TableHead className="w-28">Start</TableHead>
+              <TableHead className="w-16 text-right">Length</TableHead>
+              <TableHead className="w-24">Recorder</TableHead>
+            </>
+          )}
+          <TableHead className={live ? "w-12" : "w-36"}>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {jobs.length === 0 && (
+          <TableRow>
+            <TableCell colSpan={columns} className="text-center text-muted-foreground">
+              {empty}
+            </TableCell>
+          </TableRow>
+        )}
+        {jobs.map((j) => {
+          const expandable = hasDetails(j)
+          const expanded = expandable && open.has(j.id)
+          const detailsId = `job-${j.id}-details`
+          const reason = failureReason(j)
+          const next = nextText(j)
+          // A click on the row opens it too.
+          function onRowClick(e: MouseEvent) {
+            if (!(e.target as HTMLElement).closest("a, button")) toggle(j.id)
+          }
+          return (
+            <Fragment key={j.id}>
+              <TableRow
+                className={expandable ? "cursor-pointer" : undefined}
+                onClick={expandable ? onRowClick : undefined}
+              >
+                <TableCell>
+                  <div className="flex items-baseline gap-2">
+                    <JobTitle job={j} className="min-w-0 truncate" />
+                    {j.kind === "replace" && <ReplaceLabel job={j} />}
+                  </div>
+                </TableCell>
+                {live && (
+                  <TableCell className="truncate">
+                    <ChannelLink job={j} />
+                  </TableCell>
+                )}
+                <TableCell>
+                  <StateBadge job={j} />
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <div className="line-clamp-3 wrap-anywhere" title={reason ?? undefined}>
+                    {live ? reason : <JobText job={j} withChannel={withChannel} />}
+                    {live && j.dismissed && " (dismissed)"}
+                  </div>
+                  {next && <div className="text-muted-foreground">{next}</div>}
+                </TableCell>
+                {live && (
+                  <>
+                    <TableCell className="truncate tabular-nums">
+                      <LiveStart job={j} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{liveLength(j)}</TableCell>
+                    <TableCell className="whitespace-normal tabular-nums">
+                      <RecorderCell pods={pods} jobId={j.id} />
+                    </TableCell>
+                  </>
+                )}
+                <TableCell>
+                  <div className="flex items-center justify-end gap-1">
+                    {retryButton(j)}
+                    {expandable && (
+                      <DetailsButton
+                        label={detailsLabel(j)}
+                        open={expanded}
+                        controls={detailsId}
+                        onToggle={() => toggle(j.id)}
+                      />
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+              {expanded && (
+                <TableRow id={detailsId} className="hover:bg-transparent">
+                  <TableCell colSpan={columns} className="whitespace-normal">
+                    {details(j)}
+                  </TableCell>
+                </TableRow>
+              )}
+            </Fragment>
+          )
+        })}
+      </TableBody>
+    </Table>
   )
 }
