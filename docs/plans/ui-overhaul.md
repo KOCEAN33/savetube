@@ -10,11 +10,11 @@ Every screen tells the user what happens next, keeps what the user typed or chos
 
 - Approved mockups, current against proposed, on this Mac: `~/.cache/savetube-ui-proposal/index.html` (items A-D and 1-6) and `pc.html` (items P1-P13). They fix content and order. Font, spacing, and components come from the existing UI. Where a mockup and this plan differ, this plan wins.
 - `docs/plans/ui-overhaul/fixtures.js`: worst-case, empty, error, and loading API answers for a `pw run-code` script.
-- The browser session of `pw` can close by itself between or during commands. Open it again and repeat the step. The cause is not known.
+- The browser session of `pw` closes by itself about 31 s after it opens, because Chrome 159 started by Playwright exits then. Open it again and repeat the step.
 
 ## Why failures look noisy
 
-Polls queue a failed archive again by themselves, first at each poll and then after a long wait (`savetube/poll.py`, `_given_up`). That covers only a video that an enabled, archiving source still lists and whose title passes the words. A members-only video without a member cookie profile fails again on any retry. An interrupted run resumes by itself. Nothing repeats a failed replace the user picked, or a failed encode. The UI shows none of this and puts `Retry` and `Dismiss` on every failed row.
+Most failures repeat by themselves: polls queue a failed archive again, a format probe repeats an automatic replace, and an interrupted run resumes. `savetube/next_event.py` holds the rules, and `next` and `retry_now` on a job carry the answer. A members-only video without a member cookie profile fails again on any retry. Nothing repeats a failed replace the user picked, or a failed encode. The UI shows none of this and puts `Retry` and `Dismiss` on every failed row.
 
 ## Items
 
@@ -62,10 +62,8 @@ Downloads, Videos, Encode, and Live show stacked rows instead of a table at phon
 
 ## Order
 
-Work runs through the `orchestrate` skill. Steps 1 and 2 can run side by side. Steps 3-6 start after both have merged, and can run side by side.
+Work runs through the `orchestrate` skill. The items under API and Shell and shared parts are built, and step 7 checks them with the rest. Steps 3-6 can run side by side, except the channel page of step 6, which uses parts of steps 3 and 5 and starts after them.
 
-1. API: the API section above, the regenerated types (`make api-types`), and backend tests, including Needs attention.
-2. Shell and shared parts, plus the stacked-row pattern that Downloads, Videos, Encode, and Live use.
 3. Jobs: Downloads, the channel's job list, and Live, with A, P12, P13, and their part of 3.
 4. Home: B, C, 6, and the waiting-sources card.
 5. Videos and the video page: P1, P2, P6, P8, and `Probe now`.
