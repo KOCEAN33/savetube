@@ -865,6 +865,14 @@ def check_job_rows(page: Page) -> str:
     page.keyboard.press("Enter")
     expect(details).to_have_attribute("aria-expanded", "true")
     expect(failed.locator("pre")).to_be_visible()
+    # A row stays open when the width changes the list's layout.
+    page.set_viewport_size({"width": 1280, "height": 720})
+    expect(page.get_by_role("table", name="Finished")).to_be_visible()
+    opener = page.get_by_role("button", name="Details of Unlisted upload")
+    expect(opener).to_have_attribute("aria-expanded", "true")
+    page.set_viewport_size({"width": 320, "height": 640})
+    expect(rows.first).to_be_visible()
+    expect(details).to_have_attribute("aria-expanded", "true")
     failed.get_by_role("button", name="Dismiss").press("Enter")
     expect(failed).to_have_count(0)
     # The next row takes the focus, not the top of the page.
@@ -883,6 +891,106 @@ def check_job_rows(page: Page) -> str:
     expect(page.get_by_role("table")).to_have_count(0)
     settle(page)
     return "rows on Downloads, Live and the channel"
+
+
+def check_job_focus(page: Page) -> str:
+    """The focus stays in the list after Retry now and Dismiss, also when they fail."""
+
+    def fail(route):
+        route.fulfill(status=500, json={"detail": "down"})
+
+    def retries(url):
+        return re.fullmatch(r"/api/jobs/\d+/retry", path_of(url)) is not None
+
+    def dismisses(url):
+        return path_of(url) == "/api/attention/dismiss"
+
+    page.goto(BASE + "/downloads")
+    table = page.get_by_role("table", name="Finished")
+    short = table.get_by_role("row").filter(has=page.get_by_role("link", name="A short"))
+    details = page.get_by_role("button", name="Details of A short")
+    retry = short.get_by_role("button", name="Retry now")
+    dismiss = page.get_by_role("button", name="Dismiss")
+
+    # After a failed request the row is still there, and so is the focus.
+    page.route(retries, fail)
+    with page.expect_response(lambda r: retries(r.url)):
+        retry.press("Enter")
+    expect(details).to_be_focused()
+    page.route(dismisses, fail)
+    details.press("Enter")
+    with page.expect_response(lambda r: dismisses(r.url)):
+        dismiss.press("Enter")
+    expect(details).to_be_focused()
+    page.unroute_all()
+
+    # The user moves on before the answer comes, so the focus stays with the user.
+    elsewhere = page.get_by_role("button", name="Details of Flaky upload")
+
+    def move_on(route):
+        elsewhere.focus()
+        route.fulfill(status=204)
+
+    page.route(dismisses, move_on)
+    with page.expect_response(lambda r: dismisses(r.url)):
+        dismiss.press("Enter")
+    expect(dismiss).to_be_enabled()
+    expect(elsewhere).to_be_focused()
+    page.unroute_all()
+
+    # The retried row leaves the list, so the next one takes the focus.
+    retry.press("Enter")
+    expect(short).to_have_count(0)
+    expect(page.get_by_role("button", name="Details of Processing stream")).to_be_focused()
+    settle(page)
+    return "failed, slow and successful actions keep the focus"
+
+
+def check_next_events(page: Page) -> str:
+    """A failure the seed has no row for says what comes next, by kind and video state."""
+    stored = "The video is stored."
+    deleted = "The video was deleted, so no retry runs."
+    taken = "Another job took over."
+    absent = "The archive does not hold the video, so nothing is replaced."
+    later = {"event": "later", "at": "2999-01-01T00:00:00Z"}
+    cases = [
+        ("archive", "complete", None, stored),
+        ("archive", "staged", None, stored),
+        ("archive", "deleted", None, deleted),
+        ("archive", "downloading", None, taken),
+        ("record", "complete", None, stored),
+        ("record", "staged", None, stored),
+        ("record", "deleted", None, deleted),
+        ("record", "downloading", None, taken),
+        ("record", "failed", later, re.compile(r"A poll after .+ downloads the video instead\.")),
+        (
+            "record",
+            "failed",
+            {**later, "at": None},
+            "A poll downloads the video once the live is over.",
+        ),
+        ("replace", "complete", None, taken),
+        ("replace", "staged", None, absent),
+        ("replace", "failed", None, absent),
+        ("replace", "deleted", None, deleted),
+    ]
+
+    def failures(body, query):
+        if "failed" not in query.get("state", []):
+            return body
+        job = next(j for j in body if j["state"] == "failed")
+        return [
+            {**job, "id": 9000 + i, "kind": kind, "video_state": state, "next": following}
+            for i, (kind, state, following, _) in enumerate(cases)
+        ]
+
+    patch_api(page, "/api/jobs", failures)
+    page.goto(BASE + "/downloads")
+    rows = page.get_by_role("table", name="Finished").locator("tbody tr")
+    expect(rows).to_have_count(len(cases))
+    expect(rows).to_contain_text([words for *_, words in cases])
+    settle(page)
+    return f"{len(cases)} kinds and video states"
 
 
 def check_table_width(page: Page) -> str:
@@ -969,6 +1077,8 @@ CHECKS = [
     ("Add channel", check_add_channel),
     ("Stacked rows", check_stacked_rows),
     ("Job rows", check_job_rows),
+    ("Job focus", check_job_focus),
+    ("Next events", check_next_events),
     ("Table width", check_table_width),
     ("Failed jobs", check_failed_jobs),
 ]
@@ -980,6 +1090,7 @@ FAILING_API = {
     check_failed_page,
     check_offline,
     check_add_channel,
+    check_job_focus,
     check_failed_jobs,
 }
 
