@@ -4,6 +4,7 @@ import {
   createSortedRowModel,
   FlexRender,
   rowSortingFeature,
+  sortFn_text,
   tableFeatures,
   useTable,
   type SortingState,
@@ -47,6 +48,7 @@ const columnHelper = createColumnHelper<typeof features, BreakdownRow>()
 const columns = columnHelper.columns([
   columnHelper.accessor("name", {
     header: "Name",
+    sortFn: sortFn_text,
     cell: ({ row }) => (
       <Link
         className="line-clamp-2 min-w-16 font-medium whitespace-normal wrap-anywhere hover:underline"
