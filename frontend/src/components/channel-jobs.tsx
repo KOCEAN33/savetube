@@ -8,6 +8,7 @@ import { QueryState } from "@/components/query-state"
 import { usePageParam } from "@/hooks/use-page-param"
 import { api } from "@/lib/api"
 import { DOWNLOAD_KINDS, FINISHED_JOB_STATES, JOB_PAGE } from "@/lib/constants"
+import { formatCount } from "@/lib/format"
 import { loadFailed, shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { refetchMs } from "@/lib/refetch"
@@ -81,7 +82,7 @@ export function ChannelJobs({ channelId }: { channelId: string }) {
           }
         </QueryState>
       </JobGroup>
-      <JobGroup title={`Queued${queuedShown ? ` (${queuedShown.total})` : ""}, next first`}>
+      <JobGroup title={`Queued${queuedShown ? ` (${formatCount(queuedShown.total)})` : ""}, next first`}>
         <QueryState query={queued}>
           {(page) => (
             <>

@@ -19,6 +19,7 @@ import {
 import { usePageParam } from "@/hooks/use-page-param"
 import { api, type JobState } from "@/lib/api"
 import { DOWNLOAD_KINDS, FINISHED_JOB_STATES, JOB_PAGE } from "@/lib/constants"
+import { formatCount } from "@/lib/format"
 import { shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { refetchMs } from "@/lib/refetch"
@@ -150,7 +151,7 @@ export function DownloadsPage() {
         </QueryState>
       </PageSection>
       <PageSection
-        title={`Queued${queuedShown ? ` (${queuedShown.total})` : ""}, next first`}
+        title={`Queued${queuedShown ? ` (${formatCount(queuedShown.total)})` : ""}, next first`}
       >
         <QueryState query={queued}>
           {(page) => (

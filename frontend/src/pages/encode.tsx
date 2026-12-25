@@ -598,8 +598,8 @@ export function EncodePage() {
 
   // The list also holds the failed jobs that wait on the user.
   let waitingTitle = "Waiting"
-  if (shown) waitingTitle += ` (${shown.summary.open})`
-  if (shown && shown.summary.failed > 0) waitingTitle += `, failed (${shown.summary.failed})`
+  if (shown) waitingTitle += ` (${formatCount(shown.summary.open)})`
+  if (shown && shown.summary.failed > 0) waitingTitle += `, failed (${formatCount(shown.summary.failed)})`
   waitingTitle += ", oldest first"
 
   return (

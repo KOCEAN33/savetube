@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/card"
 import { api, mutations } from "@/lib/api"
 import { DOWNLOAD_KINDS, IDLE_REFETCH_MS } from "@/lib/constants"
-import { formatBytes } from "@/lib/format"
+import { formatBytes, formatCount } from "@/lib/format"
 import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { refetchMs } from "@/lib/refetch"
@@ -37,7 +37,7 @@ function StagingLine() {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <span>
-        {`${count} finished, waiting to move into the archive (${formatBytes(bytes)}).`}
+        {`${formatCount(count)} finished, waiting to move into the archive (${formatBytes(bytes)}).`}
         {move.isSuccess && " Moving into the archive."}
       </span>
       <Button
@@ -76,7 +76,7 @@ export function DownloadsCard() {
         <CardTitle>Downloads</CardTitle>
         <CardDescription>
           {counts.data
-            ? `${counts.data.running} running, ${counts.data.queued} queued`
+            ? `${formatCount(counts.data.running)} running, ${formatCount(counts.data.queued)} queued`
             : !loadFailed(counts) && "Loading"}
         </CardDescription>
         <CardAction>
