@@ -106,6 +106,20 @@ def come_back(page: Page) -> None:
     page.evaluate("window.dispatchEvent(new Event('visibilitychange'))")
 
 
+def end_session(page: Page) -> dict[str, bool]:
+    """Every /api request answers 401 while the returned `session["over"]` holds."""
+    session = {"over": False}
+    page.context.route(
+        lambda url: is_api(url),
+        lambda route: (
+            route.fulfill(status=401, json={"detail": "Not signed in"})
+            if session["over"]
+            else route.fallback()
+        ),
+    )
+    return session
+
+
 def in_viewport(page: Page, locator) -> bool:
     box, size = locator.bounding_box(), page.viewport_size
     return bool(
@@ -959,7 +973,22 @@ def check_save_races(page: Page) -> str:
     save.click()
     expect(page.get_by_role("button", name=f"Remove {later}")).to_be_visible()
     assert set(stored(page, "/api/words")["exclude_words"]) == {mine, later}
-    return "keeps the same field's edit and another device's words"
+
+    # The values another device stored refuse the edit, and the fields show them.
+    now = stored(page, "/api/download-settings")
+    keys = ["max_concurrent", "rate_limit_bytes", "daily_limit", "cookie_profile"]
+    body = {**{k: now[k] for k in keys}, "window_enabled": False}
+    start = "03:10" if now["window_start"] != "03:10" else "03:20"
+    save_elsewhere(
+        page, "/api/download-settings", {**body, "window_start": start, "window_end": "04:10"}
+    )
+    page.get_by_label("Window end").fill(start)
+    save.click()
+    expect(page.locator("form").filter(has=concurrent)).to_contain_text("must differ")
+    # Sooner than the header's next poll would bring them.
+    expect(page.get_by_label("Window start")).to_have_value(start, timeout=1_000)
+    expect(page.get_by_label("Window end")).to_have_value(start)
+    return "keeps the same field's edit and another device's changes"
 
 
 def check_encode_paged_save(page: Page) -> str:
@@ -1030,15 +1059,7 @@ def check_undone_word(page: Page) -> str:
 
 def check_session_end(page: Page) -> str:
     """A session that ends covers the app, and what the user typed is there after a login."""
-    session = {"over": False}
-    page.context.route(
-        lambda url: is_api(url),
-        lambda route: (
-            route.fulfill(status=401, json={"detail": "Not signed in"})
-            if session["over"]
-            else route.continue_()
-        ),
-    )
+    session = end_session(page)
     page.goto(BASE + "/settings")
     concurrent = page.locator("#dl-concurrent")
     new = "7" if concurrent.input_value() != "7" else "6"
@@ -1071,6 +1092,7 @@ def check_session_end(page: Page) -> str:
     come_back(page)
     expect(login).to_have_count(0)
     expect(page.locator("[data-slot=save-bar]")).not_to_contain_text("Not signed in")
+    expect(save).to_be_focused()
     expect(concurrent).to_have_value(new)
     # A dialog is open when the session ends.
     downloads.click()
@@ -1091,6 +1113,54 @@ def check_session_end(page: Page) -> str:
     save.click()
     expect(page.locator("[data-slot=save-bar]").get_by_role("status")).to_have_text("Saved.")
     return "the wall covers the page and gives it back"
+
+
+def check_wall(page: Page) -> str:
+    """Under the login wall nothing scrolls or asks, and a login beside the window lifts it."""
+    session = end_session(page)
+    page.goto(BASE + "/live")
+    page.get_by_role("link", name="Settings", exact=True).click()
+    daily = page.locator("#dl-daily")
+    limit = "61" if daily.input_value() != "61" else "62"
+    daily.fill(limit)
+    login = page.get_by_role("link", name="Log in")
+    ask = page.get_by_role("dialog", name="Leave without saving?")
+    session["over"] = True
+    come_back(page)
+    expect(login).to_be_visible()
+    before = page.evaluate("window.scrollY")
+    page.mouse.move(640, 300)
+    page.mouse.wheel(0, 600)
+    page.go_back()
+    page.wait_for_timeout(500)
+    assert page.evaluate("window.scrollY") == before, "the covered page scrolls"
+    expect(page.get_by_role("dialog")).to_have_count(1)
+    expect(login).to_be_visible()
+    session["over"] = False
+    # Longer than the 15 s between two tries.
+    expect(login).to_have_count(0, timeout=20_000)
+    expect(ask).to_be_visible()
+    ask.get_by_role("button", name="Keep editing").click()
+    expect(page).to_have_url(BASE + "/settings")
+    expect(daily).to_have_value(limit)
+    return "holds the page still, lifts by itself, then asks"
+
+
+def check_wall_media(page: Page) -> str:
+    """The login wall silences a player."""
+    if not MANIFEST["media"]:
+        return "SKIPPED: no ffmpeg made the media"
+    session = end_session(page)
+    page.goto(f"{BASE}/videos/{MANIFEST['video_id']}")
+    video = page.locator("main video")
+    expect(video).to_be_visible()
+    video.evaluate("e => { e.muted = true; e.loop = true; return e.play() }")
+    assert not video.evaluate("e => e.paused")
+    session["over"] = True
+    come_back(page)
+    expect(page.get_by_role("link", name="Log in")).to_be_visible()
+    page.wait_for_function("document.querySelector('main video').paused")
+    return "paused"
 
 
 def check_encode_edits(page: Page) -> str:
@@ -1842,6 +1912,8 @@ CHECKS = [
     ("Encode paged save", check_encode_paged_save),
     ("Undone word", check_undone_word),
     ("Session end", check_session_end),
+    ("Wall", check_wall),
+    ("Wall media", check_wall_media),
     ("Video", check_video),
     ("Formats", check_formats),
     ("Narrow", check_narrow),
@@ -1866,6 +1938,8 @@ FAILING_API = {
     check_save_failure,
     check_encode_edits,
     check_session_end,
+    check_wall,
+    check_wall_media,
     check_load_failure,
     check_data_kept,
     check_recovery,
