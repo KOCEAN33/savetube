@@ -35,6 +35,7 @@ The map holds user paths, stable handles, required state, commands, and observab
 
 ## Features
 
+- [Home](./home.md): the Needs attention lines with Dismiss, the chart of bytes added per day, the storage table, and the waiting sources.
 - [Downloads](./downloads.md): the running download, the queue, the finished list with its State menu, what happens next to a failure, and its retry and dismissal. The channel page's Downloads tab shows the same rows.
 - [Live](./live.md): the scheduled streams, the record jobs, and the dismissal of a missed recording.
 - [Videos](./videos.md): the video list, its channel and codec filters, and opening a video from a row.
@@ -42,4 +43,4 @@ The map holds user paths, stable handles, required state, commands, and observab
 - [Settings](./settings.md): the download limits form.
 - [Shell](./shell.md): the header, the sidebar, tab titles, failed loads, paging, and the stacked rows of a phone.
 
-Pages with no recipe: Home (`/`), Channel (`/channels/<id>`), Encode (`/encode`). `e2e/smoke.py` checks that each renders.
+Pages with no recipe: Channel (`/channels/<id>`), Encode (`/encode`). `e2e/smoke.py` checks that each renders.
