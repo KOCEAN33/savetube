@@ -921,6 +921,228 @@ def check_channel(page: Page) -> str:
     return "tabs " + ", ".join(visited)
 
 
+def check_channel_search(page: Page) -> str:
+    """A channel tab's search, sort and page live in the URL, and back from a video restores them."""
+    channel = f"{BASE}/channels/{MANIFEST['channel_id']}"
+    video = f"/videos/{MANIFEST['video_id']}"
+
+    def fill(row, query):
+        offset, text = int(query.get("offset", ["0"])[0]), query.get("q", [""])[0]
+        # The first row opens a video that exists.
+        ids = [MANIFEST["video_id"], *(f"fake{offset + i:07}" for i in range(1, 30))]
+        rows = [
+            {**row, "id": v, "title": f"Row {offset + i} {text}"} for i, v in enumerate(ids)
+        ]
+        return {"total": 120, "items": rows}
+
+    row = page.request.get(BASE + "/api/videos").json()["items"][0]
+    page.route(
+        lambda url: path_of(url) == "/api/videos",
+        lambda route: route.fulfill(json=fill(row, query_of(route.request.url))),
+    )
+    page.goto(channel)
+    settle(page)
+    box = page.locator("main").get_by_role("searchbox")
+    before = page.evaluate("history.length")
+    box.press_sequentially("abc", delay=30)
+    expect(page.get_by_text("Row 0 abc", exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{channel}?q=abc")
+    assert page.evaluate("history.length") == before, "typing added history entries"
+    page.get_by_role("button", name="Newest first").click()
+    page.get_by_role("button", name="Next page").click()
+    at = f"{channel}?q=abc&order=oldest&page=2"
+    expect(page).to_have_url(at)
+    page.get_by_text("Row 30 abc", exact=True).click()
+    expect(page).to_have_url(BASE + video)
+    page.go_back()
+    expect(page).to_have_url(at)
+    expect(box).to_have_value("abc")
+    expect(page.get_by_text("Row 30 abc", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Oldest first")).to_be_visible()
+
+    # Another tab starts without the search, and back returns to it.
+    page.get_by_role("radio", name="Shorts").click()
+    expect(page).to_have_url(f"{channel}?tab=shorts&order=oldest")
+    expect(box).to_have_value("")
+    expect(page.get_by_text("Row 0", exact=True)).to_be_visible()
+    # The header's link is the only one to YouTube.
+    expect(page.locator("main a[target=_blank]")).to_have_count(1)
+    page.go_back()
+    expect(box).to_have_value("abc")
+    expect(page.locator("main a[target=_blank]")).to_have_count(1)
+
+    page.goto(f"{channel}?tab=playlists")
+    fold = page.locator("main button[aria-expanded]").first
+    fold.click()
+    page.get_by_role("button", name="Next page").click()
+    page.get_by_text("Row 30", exact=True).click()
+    expect(page).to_have_url(BASE + video)
+    page.go_back()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+    expect(page.get_by_text("Row 30", exact=True)).to_be_visible()
+    expect(page.locator("main a[target=_blank]")).to_have_count(1)
+    settle(page)
+    return "back restores tab, search, sort, page and an open playlist"
+
+
+def check_channel_settings(page: Page) -> str:
+    """The Settings tab holds the settings, and asks before a tab change drops a change."""
+    channel_id = MANIFEST["channel_id"]
+    channel = f"{BASE}/channels/{channel_id}"
+    page.goto(f"{channel}?tab=downloads")
+    main = page.locator("main")
+    # The channel's name heads the page.
+    expect(main.locator("h2, h3").nth(1)).to_have_text("Downloading now")
+    tabs = page.get_by_role("radiogroup", name="Channel section").get_by_role("radio")
+    expect(tabs.nth(-2)).to_have_text("Downloads")
+    expect(tabs.last).to_have_text("Settings")
+    tabs.last.click()
+    settings = f"{channel}?tab=settings"
+    expect(page).to_have_url(settings)
+    for name in ["What to archive", "Title words", "Download settings"]:
+        expect(main.get_by_role("heading", name=name)).to_be_visible()
+
+    ask = page.get_by_role("dialog", name="Leave without saving?")
+    keep = ask.get_by_role("button", name="Keep editing")
+    bar = page.locator("[data-slot=save-bar]")
+    cutoff = page.locator("#channel-date-after")
+    day = "2020-02-03" if cutoff.input_value() != "2020-02-03" else "2020-02-04"
+    cutoff.fill(day)
+    expect(bar.get_by_role("status")).to_have_text("1 unsaved change")
+    for go in [tabs.first.click, page.go_back]:
+        go()
+        expect(ask).to_be_visible()
+        keep.click()
+        expect(page).to_have_url(settings)
+        expect(cutoff).to_have_value(day)
+    bar.get_by_role("button", name="Save").click()
+    expect(bar.get_by_role("status")).to_have_text("Saved.")
+    own = next(c for c in stored(page, "/api/channels") if c["id"] == channel_id)
+    assert own["date_after"] == day, own["date_after"]
+
+    # Another source to preview keeps the interval's form, so nothing asks.
+    interval = page.locator("#channel-interval")
+    minutes = "45" if interval.input_value() != "45" else "46"
+    interval.fill(minutes)
+    bar = page.locator("form").filter(has=interval).locator("[data-slot=save-bar]")
+    source = page.get_by_role("combobox", name="Preview of")
+
+    def choose(index: int):
+        source.click()
+        page.get_by_role("option").nth(index).click()
+
+    choose(1)
+    expect(page).to_have_url(re.compile(r"[?&]source=\d+$"))
+    expect(ask).to_have_count(0)
+    expect(interval).to_have_value(minutes)
+    bar.get_by_role("button", name="Save").click()
+    expect(bar.get_by_role("status")).to_have_text("Saved.")
+    intervals = {
+        s["poll_interval_minutes"]
+        for s in stored(page, "/api/sources")
+        if s["channel_id"] == channel_id
+    }
+    assert intervals == {int(minutes)}, intervals
+
+    # A source's own words go with its form, a word that was only typed too.
+    page.locator("details:has(#source-exclude)").evaluate("e => { e.open = true }")
+    page.locator("#source-exclude").fill("typed")
+    shown = source.inner_text()
+    choose(0)
+    expect(ask).to_be_visible()
+    keep.click()
+    expect(source).to_have_text(shown)
+    expect(page.locator("#source-exclude")).to_have_value("typed")
+    choose(0)
+    ask.get_by_role("button", name="Discard and leave").click()
+    expect(source).not_to_have_text(shown)
+
+    main.get_by_role("button", name="Stop queueing new videos").click()
+    expect(main.get_by_text("New videos are not queued", exact=True)).to_be_visible()
+    expect(main.get_by_text("Videos already queued still download.")).to_be_visible()
+    main.get_by_role("button", name="Queue new videos", exact=True).click()
+    expect(main.get_by_role("button", name="Stop queueing new videos")).to_be_enabled()
+    settle(page)
+    return "asks on a tab, back and another source, saves the cutoff and the interval"
+
+
+def check_channel_narrow(page: Page) -> str:
+    """At 320 px no name, handle or word cuts a control of the channel page."""
+    long = {"name": LONG_NAME, "handle": "@" + "w" * 30, "include_words": ["w" * 100]}
+    patch_api(page, "/api/channels", lambda rows, _: [{**c, **long} for c in rows])
+    patch_api(
+        page,
+        "/api/sources",
+        lambda rows, _: [{**s, "title": LONG_NAME, "exclude_words": ["w" * 100]} for s in rows],
+    )
+    page.set_viewport_size({"width": 320, "height": 640})
+    controls = page.locator("main").locator("button, input, a, [role=combobox]")
+    counts = []
+    for tab in ["videos", "shorts", "playlists", "downloads", "settings"]:
+        page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}?tab={tab}")
+        expect(page.get_by_role("radiogroup", name="Channel section")).to_be_visible()
+        settle(page)
+        boxes = [(c, c.bounding_box()) for c in controls.all()]
+        cut = [
+            c.evaluate("e => e.outerHTML.slice(0, 200)")
+            for c, box in boxes
+            if box and (box["x"] < 0 or box["x"] + box["width"] > 320)
+        ]
+        assert not cut, f"{tab} cuts {cut}"
+        counts.append(len(boxes))
+    expect(page.get_by_role("button", name="Remove " + "w" * 100)).to_have_count(2)
+    return f"{counts} controls"
+
+
+def check_word_draft(page: Page) -> str:
+    """A long word keeps its button on a phone, and a word only typed asks before it goes."""
+    patch_api(page, "/api/words", lambda words, _: {**words, "include_words": ["w" * 100]})
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.goto(BASE + "/live")
+    settle(page)
+    page.get_by_role("button", name="Toggle Sidebar").click()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    remove = page.get_by_role("button", name="Remove " + "w" * 100)
+    remove.scroll_into_view_if_needed()
+    assert in_viewport(page, remove), "the remove button is cut"
+    draft = page.locator("#global-exclude")
+    draft.fill("typed")
+    page.go_back()
+    ask = page.get_by_role("dialog", name="Leave without saving?")
+    ask.get_by_role("button", name="Keep editing").click()
+    expect(ask).to_have_count(0)
+    expect(draft).to_have_value("typed")
+    draft.fill(" ")
+    page.go_back()
+    expect(page).to_have_url(BASE + "/live")
+    settle(page)
+    return "asked about the typed word"
+
+
+def check_playlist_picker(page: Page) -> str:
+    """The playlist picker says once that it could not load, and fills by itself."""
+    answers = [{"status": 502, "json": {"detail": "listing the playlists failed"}}, {"json": []}]
+    page.route(
+        lambda url: path_of(url) == "/api/channel-playlists",
+        lambda route: route.fulfill(**answers.pop(0)),
+    )
+    page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}?tab=settings")
+    settle(page)
+    page.context.set_offline(True)
+    page.get_by_role("button", name="Pick playlists").click()
+    dialog = page.get_by_role("dialog", name="Pick playlists")
+    failure = dialog.get_by_text("Could not load the playlists. Trying again automatically.")
+    expect(failure).to_have_count(1)
+    expect(dialog.locator("[data-slot=skeleton]")).to_have_count(0)
+    assert len(answers) == 2, "a request went out while offline"
+    with page.expect_response(lambda r: path_of(r.url) == "/api/channel-playlists"):
+        page.context.set_offline(False)
+    expect(failure).to_have_count(1)
+    # Longer than the 15 s between two tries.
+    expect(dialog.get_by_text("The channel has no playlists.")).to_be_visible(timeout=20_000)
+    return "offline and a failed listing, then filled"
+
+
 def check_settings(page: Page) -> str:
     page.goto(BASE + "/settings")
     for control in (
@@ -1525,7 +1747,8 @@ def check_narrow(page: Page) -> str:
         ],
     )
     channel = f"/channels/{MANIFEST['channel_id']}"
-    paths = [*PAGES, channel, f"{channel}?tab=downloads", f"/videos/{MANIFEST['video_id']}"]
+    tabs = [channel, f"{channel}?tab=downloads", f"{channel}?tab=settings"]
+    paths = [*PAGES, *tabs, f"/videos/{MANIFEST['video_id']}"]
     widths = [320, 375, 768, 1280, 2560]
     sidebar = page.locator("[data-slot=sidebar][data-state]")
     for path in paths:
@@ -1814,8 +2037,8 @@ def check_offline(page: Page) -> str:
     return "named the missing data, then filled"
 
 
-def check_add_channel(page: Page) -> str:
-    """On a phone, a failed title preview retries by itself, and the added channel shows."""
+def open_words_step(page: Page):
+    """The add-channel dialog on a phone, at the title words of a scanned channel."""
     entry = {"id": "fake0000001", "title": "Scanned title"}
     scan = {
         "url": "https://www.youtube.com/@e2e",
@@ -1828,25 +2051,7 @@ def check_add_channel(page: Page) -> str:
         "memberships": [],
         "suggestions": [],
     }
-    previews = {"down": True}
-
-    def preview(route):
-        if previews["down"]:
-            route.fulfill(status=500, json={"detail": "down"})
-        else:
-            route.fulfill(json=[{"title": entry["title"], "kept": True}])
-
-    def create(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        channels = page.request.get(BASE + "/api/channels").json()
-        added = next(c for c in channels if c["id"] == MANIFEST["channel_id"])
-        route.fulfill(status=201, json={**added, "sources": []})
-
     page.route(lambda url: path_of(url) == "/api/channel-scan", lambda r: r.fulfill(json=scan))
-    page.route(lambda url: path_of(url) == "/api/title-preview", preview)
-    page.route(lambda url: path_of(url) == "/api/channels", create)
     page.set_viewport_size({"width": 375, "height": 720})
     page.goto(BASE + "/")
     page.get_by_role("button", name="Toggle Sidebar").click()
@@ -1857,6 +2062,30 @@ def check_add_channel(page: Page) -> str:
     step = dialog.get_by_role("button", name="Next", exact=True)
     step.click()
     step.click()
+    return dialog, step
+
+
+def check_add_channel(page: Page) -> str:
+    """On a phone, a failed title preview retries by itself, and the added channel shows."""
+    previews = {"down": True}
+
+    def preview(route):
+        if previews["down"]:
+            route.fulfill(status=500, json={"detail": "down"})
+        else:
+            route.fulfill(json=[{"title": "Scanned title", "kept": True}])
+
+    def create(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        channels = page.request.get(BASE + "/api/channels").json()
+        added = next(c for c in channels if c["id"] == MANIFEST["channel_id"])
+        route.fulfill(status=201, json={**added, "sources": []})
+
+    page.route(lambda url: path_of(url) == "/api/title-preview", preview)
+    page.route(lambda url: path_of(url) == "/api/channels", create)
+    dialog, step = open_words_step(page)
     expect(dialog.get_by_text("Could not load the title preview")).to_be_visible()
     previews["down"] = False
     # Longer than the 15 s between two tries.
@@ -1867,6 +2096,32 @@ def check_add_channel(page: Page) -> str:
     expect(page.get_by_role("dialog")).to_have_count(0)
     settle(page)
     return "preview retried, sidebar closed on the added channel"
+
+
+def check_refused_preview(page: Page) -> str:
+    """A refused title preview stays a refusal while the user's return tries it again."""
+    held, answer = [], {"now": True}
+
+    def refuse(route):
+        if answer["now"]:
+            route.fulfill(status=422, json={"detail": "No such words"})
+        else:
+            held.append(route)
+
+    page.route(lambda url: path_of(url) == "/api/title-preview", refuse)
+    dialog, _ = open_words_step(page)
+    refusal = dialog.get_by_text("Could not load the title preview: No such words")
+    expect(refusal).to_be_visible()
+    answer["now"] = False
+    with page.expect_request(lambda r: path_of(r.url) == "/api/title-preview"):
+        come_back(page)
+    # The page renders the running try at once.
+    page.wait_for_timeout(300)
+    expect(refusal).to_be_visible()
+    expect(dialog.get_by_text("Trying again")).to_have_count(0)
+    for route in held:
+        route.fulfill(status=422, json={"detail": "No such words"})
+    return "no word of a retry"
 
 
 def check_stacked_rows(page: Page) -> str:
@@ -2115,8 +2370,8 @@ def check_failed_jobs(page: Page) -> str:
     # A new document, so nothing of the first load is left.
     expect(page.locator("[data-slot=load-notice]")).to_contain_text("jobs")
     expect(page.locator("main [data-slot=skeleton]")).to_have_count(0)
-    expect(page.get_by_role("button", name="What to archive")).to_be_visible()
-    for name in ["Downloads", "Downloading now", "Queued", "Recently finished"]:
+    expect(page.get_by_role("radiogroup", name="Channel section")).to_be_visible()
+    for name in ["Downloading now", "Queued", "Recently finished"]:
         expect(page.locator("main").get_by_role("heading", name=name)).to_have_count(0)
     return "no empty heading"
 
@@ -2136,6 +2391,11 @@ CHECKS = [
     ("Live", check_live),
     ("Downloads", check_downloads),
     ("Channel", check_channel),
+    ("Channel search", check_channel_search),
+    ("Channel settings", check_channel_settings),
+    ("Channel narrow", check_channel_narrow),
+    ("Word draft", check_word_draft),
+    ("Playlist picker", check_playlist_picker),
     ("Settings", check_settings),
     ("Encode", check_encode),
     ("Unsaved changes", check_unsaved),
@@ -2160,6 +2420,7 @@ CHECKS = [
     ("Failed page", check_failed_page),
     ("Offline", check_offline),
     ("Add channel", check_add_channel),
+    ("Refused preview", check_refused_preview),
     ("Stacked rows", check_stacked_rows),
     ("Job rows", check_job_rows),
     ("Job focus", check_job_focus),
@@ -2180,6 +2441,8 @@ FAILING_API = {
     check_failed_page,
     check_offline,
     check_add_channel,
+    check_refused_preview,
+    check_playlist_picker,
     check_job_focus,
     check_failed_jobs,
 }
