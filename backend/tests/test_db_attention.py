@@ -1,7 +1,7 @@
 """The Needs attention card's API."""
 
 import pytest
-from conftest import ADMIN_URL, _api, _sql
+from conftest import ADMIN_URL, _api, _poll_outcome, _sql
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="SAVETUBE_TEST_DATABASE_URL unset")
 
@@ -468,3 +468,95 @@ def test_a_missed_recording_of_a_video_lost_to_youtube_is_listed_once(settings):
 
     assert both == [("record_failed", "dvr off", ["3"]), ("gone", None, ["2"])]
     assert after == [("record_failed", "dvr off", ["3"])]
+
+
+def _playlist_run_cut_short(settings, *changes):
+    """Video v1 of playlist source 1, whose run was interrupted (job 2) and waits to resume
+    (job 1)."""
+    _videos(settings, "pending")
+    _sql(
+        settings,
+        "INSERT INTO source (id, url, kind, channel_id, enabled, archiving, other_channels,"
+        " poll_interval_minutes) VALUES"
+        " (1, 'https://www.youtube.com/playlist?list=PL1', 'playlist', 'UC1', true, true, true,"
+        " 60)",
+        "INSERT INTO job (id, kind, state, video_id, attempts, finished_at) VALUES"
+        " (1, 'archive', 'queued', 'v1', 0, NULL),"
+        " (2, 'archive', 'interrupted', 'v1', 1, now())",
+        # Above the ids here, so a poll's own job collides with none.
+        "SELECT setval('job_id_seq', 100)",
+        *changes,
+    )
+
+
+def _playlist(**entry):
+    video = {"id": "v1", "title": "t1", "channel_id": "UC1", "channel": "A"}
+    return {
+        "id": "PL1",
+        "title": "P",
+        "channel_id": "UC1",
+        "channel": "A",
+        "entries": [{**video, "timestamp": 1767225600, **entry}],
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("reason", "change"),
+    [
+        ("words", "UPDATE source SET exclude_words = '{t1}'"),
+        ("date", "UPDATE channel SET date_after = '2026-06-01'"),
+        ("other", "UPDATE source SET other_channels = false"),
+    ],
+)
+async def test_a_run_whose_resume_the_users_rules_cancelled_is_not_listed(
+    settings, caplog, reason, change
+):
+    _playlist_run_cut_short(settings, change)
+    entry = {"channel_id": "UC2", "channel": "B"} if reason == "other" else {}
+
+    _, _, cancelled = await _poll_outcome(settings, 1, _playlist(**entry), caplog)
+    with _api(settings) as api:
+        home = _listed(api)
+        jobs = {j["id"]: j for j in api.get("/api/jobs", params={"unresolved": True}).json()}
+
+    assert [c[2] for c in cancelled] == [reason]
+    assert home == []
+    assert (jobs[2]["state"], jobs[2]["dismissable"]) == ("interrupted", True)
+
+
+@pytest.mark.anyio
+async def test_a_run_cut_short_whose_video_went_private_is_lost_until_it_is_listed_again(
+    settings, caplog
+):
+    _playlist_run_cut_short(settings)
+    private = _playlist(title="[Private video]", channel_id=None, channel=None)
+
+    _, _, cancelled = await _poll_outcome(settings, 1, private, caplog)
+    with _api(settings) as api:
+        [entry] = api.get("/api/attention").json()
+    _, queued, _ = await _poll_outcome(settings, 1, _playlist(), caplog)
+    with _api(settings) as api:
+        back = _listed(api)
+
+    assert [c[2] for c in cancelled] == ["private"]
+    assert (entry["cause"], entry["dismissable"]) == ("gone", True)
+    assert [(i["key"], i["title"], i["job_state"]) for i in entry["items"]] == [
+        ("2", "t1", "interrupted")
+    ]
+    assert (queued, back) == (["v1"], [])
+
+
+@pytest.mark.anyio
+async def test_a_dismissed_private_loss_stays_hidden_with_its_missed_recording(settings, caplog):
+    _playlist_run_cut_short(settings)
+    _job(settings, 3, "record", "missed", "v1", "2026-11-01T00:00:00Z", miss_reason="dvr_off")
+
+    await _poll_outcome(settings, 1, _playlist(channel_id=None), caplog)
+    with _api(settings) as api:
+        both = _listed(api)
+        _dismiss(api, "archive_failed", "2")
+        after = _listed(api)
+
+    assert both == [("archive_failed", "2")]
+    assert after == []

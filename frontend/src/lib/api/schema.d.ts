@@ -764,12 +764,14 @@ export interface components {
             channel_name: string | null;
             /** At */
             at: string | null;
+            /** @description The state of the archive, replace or record job. Null for any other item. */
+            job_state: components["schemas"]["JobState"] | null;
         };
         /** AttentionOut */
         AttentionOut: {
             /**
              * Cause
-             * @description `needs_member` for the failures that wait for a member cookie profile, `gone` for the failed archives of videos YouTube no longer serves, else the kind of every item.
+             * @description `needs_member` for the failures that wait for a member cookie profile, `gone` for the failed or cut short archives of videos YouTube no longer serves, else the kind of every item.
              */
             cause: ("archive_failed" | "record_failed" | "replace_failed" | "encode_failed" | "held" | "source_failing" | "cookie_signed_out") | ("needs_member" | "gone");
             /**

@@ -167,6 +167,11 @@ def _skip(
     return None
 
 
+def _private(channel_id: str | None) -> bool:
+    """A playlist lists a private or deleted video without its channel."""
+    return not channel_id
+
+
 @dataclass
 class Synced:
     """What one poll did, for `poll.done`."""
@@ -276,13 +281,12 @@ async def sync(
     entries: dict[str, dict[str, Any]] = {}
     skipped: dict[str, str] = {}
     for vid, e in listed.items():
-        # A private or deleted video in a playlist lists with no channel.
         reason = (
-            _skip(
+            "private"
+            if _private(e["channel_id"])
+            else _skip(
                 e, source, channel, lists[e["channel_id"]], members, e["channel_id"] in members_all
             )
-            if e["channel_id"]
-            else "private"
         )
         if reason is None:
             entries[vid] = e
@@ -415,18 +419,30 @@ def _given_up(
     return retry_from is None or now < retry_from
 
 
-async def listed_members_only(session: AsyncSession, video_ids: list[str]) -> set[str]:
-    """The videos the latest listing that holds them shows as members-only. A
-    video that turned members-only once stored keeps its earlier type."""
+async def _latest_entries(session: AsyncSession, video_ids: list[str]) -> list[ListingEntry]:
+    """Each video's entry in the latest listing that holds it."""
     latest = (
-        select(ListingEntry.video_id, ListingEntry.availability)
+        select(ListingEntry)
         .join(VideoSource, _LISTED)
         .join(Source, Source.id == ListingEntry.source_id)
         .where(VideoSource.video_id.in_(video_ids), Source.listing_empty.is_(False))
         .order_by(ListingEntry.video_id, Source.last_polled_at.desc().nulls_last())
         .ext(distinct_on(ListingEntry.video_id))
     )
-    return {vid for vid, availability in await session.execute(latest) if _members(availability)}
+    return list(await session.scalars(latest))
+
+
+async def listed_members_only(session: AsyncSession, video_ids: list[str]) -> set[str]:
+    """The videos the latest listing that holds them shows as members-only. A
+    video that turned members-only once stored keeps its earlier type."""
+    return {
+        e.video_id for e in await _latest_entries(session, video_ids) if _members(e.availability)
+    }
+
+
+async def listed_private(session: AsyncSession, video_ids: list[str]) -> set[str]:
+    """The videos the latest listing that holds them shows as private or deleted."""
+    return {e.video_id for e in await _latest_entries(session, video_ids) if _private(e.channel_id)}
 
 
 def _members(availability: str | None) -> bool:

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -20,6 +20,7 @@ from savetube.attention import (
     encode_failed,
     lost_archive,
     open_failure,
+    resolved_failure,
     signed_out,
 )
 from savetube.db.models import (
@@ -31,12 +32,13 @@ from savetube.db.models import (
     FormatWatch,
     Job,
     JobKind,
+    JobState,
     Source,
     Video,
     VideoState,
 )
 from savetube.next_event import LEFT_TO_USER, next_events
-from savetube.poll import keeps_failing, polled
+from savetube.poll import keeps_failing, listed_private, polled
 from savetube.watch import replace_active, upgrades
 from savetube.web.api.deps import Session
 from savetube.web.api.jobs import job_reason
@@ -61,13 +63,16 @@ class AttentionItem(BaseModel):
     title: str
     channel_name: str | None
     at: datetime | None
+    job_state: JobState | None = Field(
+        description="The state of the archive, replace or record job. Null for any other item."
+    )
 
 
 class AttentionOut(BaseModel):
     cause: Cause = Field(
         description="`needs_member` for the failures that wait for a member cookie profile, "
-        "`gone` for the failed archives of videos YouTube no longer serves, else the kind of "
-        "every item."
+        "`gone` for the failed or cut short archives of videos YouTube no longer serves, else "
+        "the kind of every item."
     )
     detail: Redacted | None = Field(
         description="The reason the items share. Null for `needs_member` and `gone`, "
@@ -108,9 +113,11 @@ def _found(
     detail: str | None,
     log_tail: str | None,
     cause: Cause | None = None,
+    job_state: JobState | None = None,
     **fields: object,
 ) -> _Found:
-    return _Found(cause or kind, detail, log_tail, AttentionItem(kind=kind, key=str(key), **fields))
+    item = AttentionItem(kind=kind, key=str(key), job_state=job_state, **fields)
+    return _Found(cause or kind, detail, log_tail, item)
 
 
 def _at(item: AttentionItem) -> datetime:
@@ -159,6 +166,10 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
         event = events.get(job.id)
         if event is None or event.event not in LEFT_TO_USER:
             continue
+        # Its resume was cancelled on purpose: the words, the date cutoff or a pick
+        # of the user. `_gone` lists the one cancelled for a video that went private.
+        if job.state is JobState.INTERRUPTED and event.event == "none":
+            continue
         cause = "needs_member" if event.event == "needs_member" else None
         if cause is not None:
             detail = None
@@ -178,18 +189,29 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
                 detail=detail,
                 log_tail=job.log_tail,
                 at=job.finished_at,
+                job_state=job.state,
             )
         )
     return out
 
 
 async def _gone(session: AsyncSession) -> list[_Found]:
-    rows = await session.execute(
-        select(Job, Video.title, Video.channel_id, Channel.name)
-        .join(Video, Video.id == Job.video_id)
-        .join(Channel, Channel.id == Video.channel_id)
-        .where(lost_archive())
+    cut_short = and_(
+        Job.kind == JobKind.ARCHIVE, Job.state == JobState.INTERRUPTED, ~resolved_failure()
     )
+    rows = (
+        await session.execute(
+            select(Job, Video.title, Video.channel_id, Channel.name)
+            .join(Video, Video.id == Job.video_id)
+            .join(Channel, Channel.id == Video.channel_id)
+            .where(or_(lost_archive(), cut_short))
+        )
+    ).all()
+    # The poll that listed the video as private cancelled the run's resume.
+    cut = [r[0] for r in rows if r[0].state is JobState.INTERRUPTED]
+    events = await next_events(session, cut, datetime.now(UTC))
+    ended = [j.video_id for j in cut if (e := events.get(j.id)) and e.event == "none"]
+    private = await listed_private(session, ended)
     return [
         _found(
             "archive_failed",
@@ -202,8 +224,10 @@ async def _gone(session: AsyncSession) -> list[_Found]:
             detail=None,
             log_tail=job.log_tail,
             at=job.finished_at,
+            job_state=job.state,
         )
         for job, title, channel_id, channel_name in rows
+        if job.state is JobState.FAILED or job.video_id in private
     ]
 
 
