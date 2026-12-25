@@ -544,10 +544,15 @@ def check_videos(page: Page) -> str:
     assert by_codec.value.ok, f"codec-filtered /api/videos answered {by_codec.value.status}"
     assert query_of(by_codec.value.url)["vcodec"] == ["h264"]
     expect(page).to_have_url(re.compile(r"[?&]vcodec=h264"))
-    expect(page.get_by_role("menuitemradio", name="H.264", exact=True)).to_be_checked()
+    # One choice leaves the menu at the window's edge even under a label that grows.
+    for name in ["1080p", "Not Premium"]:
+        choice = page.get_by_role("menuitemradio", name=name, exact=True)
+        choice.click()
+        expect(choice).to_be_checked()
+    settle(page)
     assert menu.bounding_box() == place, "the open Quality menu moved after a choice"
     page.keyboard.press("Escape")
-    expect(page.get_by_role("button", name="Quality: H.264")).to_be_visible()
+    expect(page.get_by_role("button", name="Quality: H.264, 1080p, Not Premium")).to_be_visible()
     rows = table.locator("tbody tr")
     expect(rows).to_have_count(1)
     expect(rows.first.locator(f"a[href='/videos/{MANIFEST['video_id']}']")).to_be_visible()
