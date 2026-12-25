@@ -152,7 +152,7 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
       {tab === "downloads" ? (
         <DownloadsTab channel={channel} sources={sources} />
       ) : (
-        <div className="overflow-hidden rounded-lg border empty:hidden">
+        <div className="overflow-clip rounded-lg border empty:hidden">
           {type ? (
             <StoredVideos
               scope={{ listedBy: channel.id, type }}

@@ -1,3 +1,4 @@
+import { useRef } from "react"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -20,7 +21,8 @@ function pageItems(page: number, count: number): (number | "gap")[] {
 }
 
 // Previous, the numbered pages and next under a list, with the range it shows.
-// Renders nothing while every item fits on one page.
+// Renders nothing while every item fits on one page. The caller places it right
+// after its list: a page change brings the top of the element before it into view.
 export function Pagination({
   page,
   total,
@@ -34,11 +36,22 @@ export function Pagination({
   onPage: (page: number) => void
   label: string
 }) {
+  const root = useRef<HTMLDivElement>(null)
   const count = Math.ceil(total / pageSize)
   if (count <= 1) return null
   const first = (page - 1) * pageSize + 1
+
+  function change(next: number) {
+    onPage(next)
+    const list = root.current?.previousElementSibling
+    if (list && list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: "start" })
+  }
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t p-3">
+    <div
+      ref={root}
+      className="flex flex-wrap items-center justify-between gap-3 border-t p-3"
+    >
       <span className="text-xs text-muted-foreground tabular-nums">
         {first > total
           ? `${formatCount(total)} total`
@@ -50,7 +63,7 @@ export function Pagination({
           size="sm"
           disabled={page <= 1}
           aria-label="Previous page"
-          onClick={() => onPage(Math.min(page - 1, count))}
+          onClick={() => change(Math.min(page - 1, count))}
         >
           <ChevronLeftIcon />
           <span className="hidden sm:inline">Previous</span>
@@ -68,7 +81,7 @@ export function Pagination({
               className="w-auto min-w-7 px-1.5 tabular-nums"
               aria-label={`Page ${item}`}
               aria-current={item === page ? "page" : undefined}
-              onClick={() => onPage(item)}
+              onClick={() => change(item)}
             >
               {item}
             </Button>
@@ -79,7 +92,7 @@ export function Pagination({
           size="sm"
           disabled={page >= count}
           aria-label="Next page"
-          onClick={() => onPage(page + 1)}
+          onClick={() => change(page + 1)}
         >
           <span className="hidden sm:inline">Next</span>
           <ChevronRightIcon />

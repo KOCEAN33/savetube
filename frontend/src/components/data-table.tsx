@@ -152,9 +152,9 @@ function BreakdownTable({ data }: { data: BreakdownRow[] }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-clip rounded-lg border">
         <Table>
-          <TableHeader className="sticky top-0 z-10 bg-muted">
+          <TableHeader className="bg-muted">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
@@ -330,13 +330,13 @@ export function DataTable({ summary }: { summary: StatsSummary }) {
       </div>
       <TabsContent
         value="channel"
-        className="relative flex flex-col gap-4 overflow-auto px-4 lg:px-6"
+        className="relative flex flex-col gap-4 px-4 lg:px-6"
       >
         <BreakdownTable data={byChannel} />
       </TabsContent>
       <TabsContent
         value="type"
-        className="relative flex flex-col gap-4 overflow-auto px-4 lg:px-6"
+        className="relative flex flex-col gap-4 px-4 lg:px-6"
       >
         <BreakdownTable data={byType} />
       </TabsContent>

@@ -92,7 +92,7 @@ function VideoRow({ video }: { video: Video }) {
 function VideoRows({ videos, total }: { videos: Video[]; total: number }) {
   return (
     <div className="@container">
-      <div className="hidden grid-cols-[8rem_minmax(0,1fr)_6rem_4.5rem_5rem] gap-4 border-b px-3 py-2 text-xs font-medium text-muted-foreground @2xl:grid">
+      <div className="sticky top-0 z-10 hidden bg-background grid-cols-[8rem_minmax(0,1fr)_6rem_4.5rem_5rem] gap-4 border-b px-3 py-2 text-xs font-medium text-muted-foreground @2xl:grid">
         <span />
         <span>Title ({formatCount(total)})</span>
         <span>Uploaded</span>

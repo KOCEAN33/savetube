@@ -1,11 +1,14 @@
 import * as React from "react"
 import { cn } from "cn"
 
+// overflow-y-clip makes the box scroll sideways only, so the header sticks to the
+// page's scroll. In a browser without single-axis scroll boxes it scrolls away.
+// https://developer.chrome.com/blog/single-axis-scroll-containers-ready-for-testing
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      className="relative w-full overflow-x-auto overflow-y-clip"
     >
       <table
         data-slot="table"
@@ -20,7 +23,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("sticky top-0 z-10 bg-background [&_tr]:border-b", className)}
       {...props}
     />
   )

@@ -61,7 +61,7 @@ export function PageSection({
         <h2 className="text-lg font-semibold">{title}</h2>
         {actions}
       </div>
-      <div data-slot="section-body" className="overflow-hidden rounded-lg border empty:hidden">
+      <div data-slot="section-body" className="overflow-clip rounded-lg border empty:hidden">
         {children}
       </div>
     </section>
@@ -100,7 +100,7 @@ export function CollapsibleSection({
         />
         {title}
       </button>
-      {open && <div className="overflow-hidden rounded-lg border">{children}</div>}
+      {open && <div className="overflow-clip rounded-lg border">{children}</div>}
     </section>
   )
 }
