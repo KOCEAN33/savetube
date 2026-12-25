@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useDismiss } from "@/hooks/use-dismiss"
-import { api, type AttentionEntry } from "@/lib/api"
+import { api, type AttentionCause, type AttentionEntry } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { formatCount } from "@/lib/format"
 import { queryKeys } from "@/lib/query-keys"
@@ -21,6 +21,37 @@ const MISSED: Record<string, string> = {
   "recorder failed": "The recorder failed",
 }
 
+// The causes whose every item has its own action.
+const APART: AttentionCause[] = ["held", "source_failing", "cookie_signed_out"]
+
+const NOT_RECORDED = "Not recorded"
+const NEVER_STARTED = "Nothing to record"
+
+function recordingReason({ detail, items }: AttentionEntry): string {
+  const reason = detail === null ? undefined : MISSED[detail]
+  // The one miss without a reason of its own is a stream that never started.
+  return reason ?? (items[0].job_state === "missed" ? NEVER_STARTED : NOT_RECORDED)
+}
+
+// What a line stands for. It outlives a new failure, so the line keeps the focus.
+function lineKey(entry: AttentionEntry): string {
+  const { cause, items } = entry
+  if (APART.includes(cause)) return `${cause}:${items[0].key}`
+  return cause === "record_failed" ? `${cause}:${recordingReason(entry)}` : cause
+}
+
+// The API groups by the raw reason, which a line does not show, so entries that
+// would read the same become one.
+function mergeEntries(entries: AttentionEntry[]): [string, AttentionEntry][] {
+  const lines = new Map<string, AttentionEntry>()
+  for (const entry of entries) {
+    const key = lineKey(entry)
+    const newer = lines.get(key)
+    lines.set(key, newer ? { ...newer, items: [...newer.items, ...entry.items] } : entry)
+  }
+  return [...lines]
+}
+
 interface Line {
   what: string
   badge: string
@@ -30,10 +61,16 @@ interface Line {
   to: string
 }
 
-function describe({ cause, detail, at, items }: AttentionEntry): Line {
+function describe(entry: AttentionEntry): Line {
+  const { cause, at, items } = entry
   const [{ title, video_id, channel_id, channel_name }] = items
-  const one = items.length === 1
-  const count = formatCount(items.length)
+  // One video can fail more than once, and these two causes count videos.
+  const total =
+    cause === "needs_member" || cause === "gone"
+      ? new Set(items.map((i) => i.video_id)).size
+      : items.length
+  const one = total === 1
+  const count = formatCount(total)
   const them = one ? "it" : "them"
   const channelPage = `/channels/${encodeURIComponent(channel_id ?? "")}?tab=downloads`
   const videoPage = `/videos/${encodeURIComponent(video_id ?? "")}`
@@ -53,7 +90,8 @@ function describe({ cause, detail, at, items }: AttentionEntry): Line {
         badge: "download",
         action: "Add a member cookie profile",
         // The channel page and Settings both list who is a member. Only Settings spans channels.
-        to: items.every((i) => i.channel_id === channel_id) ? channelPage : "/settings",
+        to:
+          channel_id && items.every((i) => i.channel_id === channel_id) ? channelPage : "/settings",
       }
     case "source_failing":
       return {
@@ -91,15 +129,18 @@ function describe({ cause, detail, at, items }: AttentionEntry): Line {
         to: videoPage,
       }
     case "record_failed": {
-      const reason = detail === null ? undefined : MISSED[detail]
-      const verb = reason ? "missed" : "failed"
+      const reason = recordingReason(entry)
+      const [single, plural, happened] =
+        reason === NEVER_STARTED
+          ? ["Live stream", "live streams", "never started"]
+          : ["Live recording", "live recordings", reason === NOT_RECORDED ? "failed" : "missed"]
       return {
-        what: one ? `Live recording ${verb}: ${title}` : `${count} live recordings ${verb}`,
+        what: one ? `${single} ${happened}: ${title}` : `${count} ${plural} ${happened}`,
         badge: "recording",
         lost: true,
         action: (
           <>
-            {reason ?? "Not recorded"}
+            {reason}
             {at && (
               <>
                 , {!one && "last "}
@@ -117,7 +158,10 @@ function describe({ cause, detail, at, items }: AttentionEntry): Line {
         badge: "gone",
         lost: true,
         action: `See ${them} on Downloads`,
-        to: "/downloads?resolved=show&state=failed",
+        // The run of a video that turned private can end as interrupted.
+        to: items.every((i) => i.job_state === "failed")
+          ? "/downloads?resolved=show&state=failed"
+          : "/downloads?resolved=show",
       }
   }
 }
@@ -173,7 +217,7 @@ export function AttentionCard() {
   })
   const dismiss = useDismiss()
 
-  const rows = entries.data ?? []
+  const rows = mergeEntries(entries.data ?? [])
   if (rows.length === 0) return null
   const shown = all ? rows : rows.slice(0, SHOWN)
 
@@ -185,12 +229,12 @@ export function AttentionCard() {
       </CardHeader>
       <CardContent className="px-0">
         <ul aria-label="Needs attention" className="flex flex-col divide-y">
-          {shown.map((i) => (
+          {shown.map(([key, entry]) => (
             <AttentionLine
-              key={`${i.items[0].kind}:${i.items[0].key}`}
-              entry={i}
+              key={key}
+              entry={entry}
               dismissing={dismiss.isPending}
-              onDismiss={() => dismiss.mutate(dismissals(i))}
+              onDismiss={() => dismiss.mutate(dismissals(entry))}
             />
           ))}
         </ul>
