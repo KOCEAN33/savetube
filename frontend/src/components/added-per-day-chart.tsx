@@ -104,9 +104,9 @@ export function AddedPerDayChart({ daily, timezone }: { daily: DailyStat[]; time
       <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
         <ChartContainer
           config={chartConfig}
-          className="aspect-auto h-[250px] w-full"
+          className="aspect-auto h-[250px] w-full [&_.recharts-surface]:rounded-md [&_.recharts-surface]:focus-visible:ring-3 [&_.recharts-surface]:focus-visible:ring-ring/50"
         >
-          <BarChart data={data}>
+          <BarChart data={data} aria-label={`Added per day, ${label.toLowerCase()}`}>
             <CartesianGrid vertical={false} />
             <XAxis
               dataKey="day"
@@ -137,7 +137,12 @@ export function AddedPerDayChart({ daily, timezone }: { daily: DailyStat[]; time
                 />
               }
             />
-            <Bar dataKey="bytes" fill="var(--color-bytes)" />
+            <Bar
+              dataKey="bytes"
+              fill="var(--color-bytes)"
+              // A small day beside a huge one would read as a day with nothing added.
+              minPointSize={(bytes) => (bytes ? 2 : 0)}
+            />
           </BarChart>
         </ChartContainer>
       </CardContent>
