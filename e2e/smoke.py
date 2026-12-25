@@ -312,9 +312,14 @@ def check_attention_groups(page: Page) -> str:
     expect(focused).to_be_focused()
     settle(page)
 
-    # One video that failed twice, in no known channel.
+    # One video that failed twice, in no known channel, and runs cut short, which
+    # Downloads lists without a Retry.
     nowhere = [{**item, "channel_id": None, "channel_name": None} for item in twice[:2]]
-    entries[:] = [attention_entry("needs_member", *nowhere)]
+    entries[:] = [
+        attention_entry("needs_member", *nowhere),
+        group("archive_failed", "worker shut down", "70", job_state="interrupted"),
+        group("replace_failed", "worker shut down", "80", "81", job_state="interrupted"),
+    ]
     page.reload()
     expect_lines(
         page,
@@ -323,7 +328,9 @@ def check_attention_groups(page: Page) -> str:
                 "1 members-only video has no member cookie",
                 "downloadAdd a member cookie profile",
                 "/settings",
-            )
+            ),
+            ("Download failed: Title 70", "downloadSee it on Downloads", "/downloads"),
+            ("2 format replaces failed", "replaceSee them on Downloads", "/downloads"),
         ],
     )
     settle(page)
