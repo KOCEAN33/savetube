@@ -71,6 +71,8 @@ function describe(entry: AttentionEntry): Line {
       : items.length
   const one = total === 1
   const count = formatCount(total)
+  // Downloads has a Retry for a failed run, and none for one cut short.
+  const failed = items.every((i) => i.job_state === "failed")
   const them = one ? "it" : "them"
   const channelPage = `/channels/${encodeURIComponent(channel_id ?? "")}?tab=downloads`
   const videoPage = `/videos/${encodeURIComponent(video_id ?? "")}`
@@ -104,15 +106,15 @@ function describe(entry: AttentionEntry): Line {
       return {
         what: one ? `Download failed: ${title}` : `${count} downloads failed`,
         badge: "download",
-        action: `Retry ${them} on Downloads`,
-        to: "/downloads?state=failed",
+        action: `${failed ? "Retry" : "See"} ${them} on Downloads`,
+        to: failed ? "/downloads?state=failed" : "/downloads",
       }
     case "replace_failed":
       return {
         what: one ? `Format replace failed: ${title}` : `${count} format replaces failed`,
         badge: "replace",
-        action: one ? "Pick a format again" : "Retry them on Downloads",
-        to: one ? videoPage : "/downloads?state=failed",
+        action: one ? "Pick a format again" : `${failed ? "Retry" : "See"} them on Downloads`,
+        to: one ? videoPage : failed ? "/downloads?state=failed" : "/downloads",
       }
     case "encode_failed":
       return {
@@ -158,10 +160,7 @@ function describe(entry: AttentionEntry): Line {
         badge: "gone",
         lost: true,
         action: `See ${them} on Downloads`,
-        // The run of a video that turned private can end as interrupted.
-        to: items.every((i) => i.job_state === "failed")
-          ? "/downloads?resolved=show&state=failed"
-          : "/downloads?resolved=show",
+        to: failed ? "/downloads?resolved=show&state=failed" : "/downloads?resolved=show",
       }
   }
 }
