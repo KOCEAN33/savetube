@@ -20,16 +20,17 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        'listing_entry', sa.Column('published_at', sa.DateTime(timezone=True), nullable=True)
-    )
-    op.add_column('listing_entry', sa.Column('availability', sa.Text(), nullable=True))
-    op.add_column('listing_entry', sa.Column('live_status', sa.Text(), nullable=True))
+    # source first, as its readers lock the two tables. The other order can deadlock with one.
     op.add_column(
         'source',
         sa.Column('listing_empty', sa.Boolean(), server_default=sa.false(), nullable=False),
     )
     op.add_column('source', sa.Column('failing_since', sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        'listing_entry', sa.Column('published_at', sa.DateTime(timezone=True), nullable=True)
+    )
+    op.add_column('listing_entry', sa.Column('availability', sa.Text(), nullable=True))
+    op.add_column('listing_entry', sa.Column('live_status', sa.Text(), nullable=True))
 
 
 def downgrade() -> None:
