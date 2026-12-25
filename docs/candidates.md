@@ -12,6 +12,17 @@ Work not scheduled yet. An item leaves when it is built or rejected.
 - Log format: the user wants to review it. Logs are logfmt (`docs/architecture.md`, Cross-cutting concerns). A switch to JSON changes that line, `backend/savetube/logs.py`, and any Loki query that uses `| logfmt`.
 - Quality tiers. The user wants 1080p as the default, AV1 first, and the highest resolution only for 3D lives and concert-style "LIVE" events, not for every past stream. This changes requirement 1 in `README.md`. Two code paths pick by resolution first: `FORMAT_SORT` in `ytdl.py` (a default tier would use `res:1080`) and `pick_video` in `formats.py`, which only counts formats at least as tall as the stored one, so the watch never swaps a 1440p file for a 1080p AV1. The default tier needs the watch to treat a stored file above 1080p as replaceable, which re-downloads the few WQHD singing streams. How a video joins the max tier is open: title words like the include words, a per-video switch, or both. The user wants to study real titles first. Recordings keep yt-dlp's order.
 
+## UI follow-ups
+
+From the UI review behind `docs/plans/ui-overhaul.md`, outside its scope. Each starts when the user asks for it:
+
+- Contrast and targets: red badge text and channel tab counts are under 4.5:1, control borders and the focus ring under 3:1, and several icon buttons under 24 px.
+- Confirmation and undo: pausing downloads asks first although it is reversible, and `Dismiss` has no undo. Undo needs an API route that removes a dismissal.
+- First use: Home shows zeros and empty cards, with no `Add channel` button.
+- Motion: no reduced-motion variant exists, and dialogs and menus animate with keyframes.
+- No `DESIGN.md` holds the type, radius, shadow, and spacing values, which vary between components.
+- A channel pause that also holds queued and running downloads. `source.archiving` only stops polls from queuing.
+
 ## Bugs and gaps
 
 - A failed audio extraction after a download is not retried. Only a rerun of `savetube extract-audio` through `kubectl exec` fills it, with `print` output invisible in Loki and tied to the caller's connection.
