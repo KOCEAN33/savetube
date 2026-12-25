@@ -14,26 +14,24 @@ export function useSearchText(
   const action = useNavigationType()
   const ref = useRef<HTMLInputElement>(null)
   const text = params.get(key) ?? ""
-  const [term, setTerm] = useState(text.trim())
-  const [seen, setSeen] = useState(visit)
-  // While rendering, so no list loads with the last page's term.
-  if (visit !== seen) {
-    setSeen(visit)
-    if (action !== "REPLACE") setTerm(text.trim())
-  }
+  // The term from before the typing, until it pauses. Typing replaces the history entry,
+  // so any other navigation means the URL's text is the one to query for.
+  const [held, setHeld] = useState<string | null>(null)
+  const term = held !== null && action === "REPLACE" ? held : text.trim()
   useEffect(() => {
-    const t = setTimeout(() => setTerm(text.trim()), 300)
+    if (held === null) return
+    const t = setTimeout(() => setHeld(null), 300)
     return () => clearTimeout(t)
-  }, [text])
+  }, [held, text])
 
   // The input keeps its own text, because the router renders a new URL late, which
-  // would undo letters typed meanwhile and break an IME. Typing replaces the history
-  // entry, so any other navigation means the URL's text is the newer one.
+  // would undo letters typed meanwhile and break an IME.
   useEffect(() => {
     if (action !== "REPLACE" && ref.current) ref.current.value = text
   }, [visit, action, text])
 
   function onChange(e: ChangeEvent<HTMLInputElement>) {
+    setHeld(term)
     const next = new URLSearchParams(params)
     for (const name of [...next.keys()]) if (isPageKey(name)) next.delete(name)
     if (e.target.value.trim()) next.set(key, e.target.value)

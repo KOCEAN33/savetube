@@ -641,8 +641,12 @@ def check_search(page: Page) -> str:
     box = page.get_by_role("textbox", name="Search titles")
     links = page.locator("main tbody a[href^='/videos/']")
     before = page.evaluate("history.length")
+    asked = []
+    page.on("request", lambda r: path_of(r.url) == "/api/videos" and asked.append(query_of(r.url)))
     box.press_sequentially("playable smoke", delay=30)
     expect(links).to_have_count(1)
+    terms = [q["q"] for q in asked if "q" in q]
+    assert terms == [["playable smoke"]], f"typing asked for {terms}"
     # The page of the longer list goes with its text.
     expect(page).to_have_url(BASE + "/videos?q=playable+smoke")
     expect(box).to_have_value("playable smoke")
