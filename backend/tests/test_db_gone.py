@@ -301,7 +301,7 @@ def test_api_jobs_carry_the_video_state_and_a_gone_video_is_not_retryable(settin
     _gone_and_failed(settings)
     with _api(settings) as client:
         items = client.get("/api/jobs", params={"state": ["failed"]}).json()
-        assert {j["id"]: (j["video_state"], j["retryable"]) for j in items} == {
+        assert {j["id"]: (j["video_state"], j["retry_now"]) for j in items} == {
             1: ("gone", False),
             2: ("failed", True),
         }

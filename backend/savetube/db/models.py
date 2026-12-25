@@ -249,6 +249,9 @@ class ListingEntry(Base):
     # No foreign key: a playlist lists uploads of channels that are never stored.
     channel_id: Mapped[str | None] = mapped_column(String(64), index=True)
     title: Mapped[str] = mapped_column(Text)
+    # The listing's approximate timestamp, which a channel's `date_after` is
+    # compared with. Null when YouTube showed none.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def _stream(codec: str) -> str:

@@ -40,7 +40,7 @@ def _three_failures(settings, *extra, video_state="failed"):
 
 
 def _retryable(client):
-    return {j["id"]: j["retryable"] for j in client.get("/api/jobs", params=EVERY_STATE).json()}
+    return {j["id"]: j["retry_now"] for j in client.get("/api/jobs", params=EVERY_STATE).json()}
 
 
 def _video_state(settings, video_id="v1"):

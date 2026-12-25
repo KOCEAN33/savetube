@@ -26,7 +26,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from savetube import cookies, formats, logs, membership
 from savetube.config import Settings
 from savetube.containment import UnsafePath, checked_dir, contained
-from savetube.db.models import FormatWatch, Job, JobKind, JobState, Video, VideoState
+from savetube.db.models import (
+    STREAMS_ONLY,
+    FormatWatch,
+    Job,
+    JobKind,
+    JobState,
+    Video,
+    VideoState,
+)
 from savetube.integrity import IntegrityFailed, Tools
 from savetube.layout import LIVE_STATUSES, VideoType
 from savetube.logs import emit
@@ -300,13 +308,36 @@ async def _probe_as(
         return await asyncio.to_thread(probe, video_id, cookiefile)
 
 
+def upgrades(watch: FormatWatch, streams: dict[str, Any]) -> list[formats.Pick]:
+    """The watch's formats that rank above the stored `streams`, one per kind at most."""
+    return [p for p in formats.picks(watch.formats or [], streams).values() if p.above]
+
+
+async def queued_again(session: AsyncSession, video_ids: list[str], now: datetime) -> set[str]:
+    """The videos whose next automatic probe queues a replace, as `_queue` does,
+    when it finds the formats of the last one."""
+    rows = await session.execute(
+        select(FormatWatch, Video)
+        .options(*STREAMS_ONLY)
+        .join(Video, Video.id == FormatWatch.video_id)
+        .where(FormatWatch.video_id.in_(video_ids), FormatWatch.manual.is_(False))
+    )
+    return {
+        video.id
+        for watch, video in rows
+        if is_open(watch, max(now, watch.checked_at + PROBE_EVERY) if watch.checked_at else now)
+        and not formats.held(watch.vod_duration, watch.stored_duration)
+        and upgrades(watch, video.stream_info or {})
+    }
+
+
 async def _queue(session: AsyncSession, watch: FormatWatch, video: Video) -> Job | None:
     """Queue a replace job for the streams whose pick ranks above the stored
     one, unless the user picked by hand, the durations differ, or a replace
     is already queued or running."""
     if watch.manual or await replace_active(session, video.id) is not None:
         return None
-    up = [p for p in formats.picks(watch.formats, video.info or {}).values() if p.above]
+    up = upgrades(watch, video.info or {})
     if not up:
         return None
     if formats.held(watch.vod_duration, watch.stored_duration):

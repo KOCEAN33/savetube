@@ -1576,11 +1576,13 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** @description What happens next to a failed, missed or interrupted job: `resumes` by itself, `next_poll` retries it (for an automatic replace, the next format probe), a poll `later` than `at` does, it `needs_member`, a member cookie profile, or `none` retries it. Null for any other state, and once the video is stored or deleted or another job took it over. */
+            next: components["schemas"]["NextEvent"] | null;
             /**
-             * Retryable
-             * @description A failed archive or replace job POST /api/jobs/{id}/retry queues again.
+             * Retry Now
+             * @description POST /api/jobs/{id}/retry takes the job, a retry can help, and none comes soon: `next` is `later` or `none`.
              */
-            retryable: boolean;
+            retry_now: boolean;
             /** @description The video's state, `gone` once YouTube no longer serves it. */
             video_state: components["schemas"]["VideoState"] | null;
             /**
@@ -1619,6 +1621,16 @@ export interface components {
          * @enum {string}
          */
         MissReason: "dvr_off" | "ended_before_detection" | "recorder_failed";
+        /** NextEvent */
+        NextEvent: {
+            /**
+             * Event
+             * @enum {string}
+             */
+            event: "resumes" | "next_poll" | "later" | "needs_member" | "none";
+            /** At */
+            at: string | null;
+        };
         /** PausedIn */
         PausedIn: {
             /** Paused */

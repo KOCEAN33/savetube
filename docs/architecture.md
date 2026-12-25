@@ -29,6 +29,7 @@ Each process reads its database URL from its own Secret.
 - `pipeline`, `layout`, `storage`, `staging`, `containment`, `integrity`, `audio`, `removal`: from a finished download to the tree, and out of it.
 - `cookies`, `membership`: cookie profiles and the channel memberships they hold.
 - `encode`: re-encoding through media-encoder's job files.
+- `next_event`: what happens next to a failed, missed, or interrupted job, decided by the rules in `poll` and `watch`. The job lists and the Needs attention card read it.
 - `attention`, `notify`, `logs`, `health`, `cleanup`, `limits`, `queue`, `db`: shared services.
 
 `frontend/src`: a Vite app with React and shadcn/ui, started from the `dashboard-01` block. `pages` holds one module per route, and `lib/api` the generated API types.

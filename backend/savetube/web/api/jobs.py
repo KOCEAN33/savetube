@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -21,6 +21,8 @@ from savetube.joblog import (
 )
 from savetube.limits import DISPATCH_ORDER
 from savetube.logs import emit
+from savetube.next_event import NextEvent, next_events
+from savetube.poll import SETTLED
 from savetube.web.api.deps import Session, _of_channel, log
 from savetube.web.api.schemas import Redacted, _Out
 from savetube.ytdl import members_level, members_only, network_error, strip_noise, youtube_block
@@ -110,8 +112,16 @@ class JobOut(_Out):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
-    retryable: bool = Field(
-        description="A failed archive or replace job POST /api/jobs/{id}/retry queues again."
+    next: NextEvent | None = Field(
+        description="What happens next to a failed, missed or interrupted job: `resumes` by "
+        "itself, `next_poll` retries it (for an automatic replace, the next format probe), a poll "
+        "`later` than `at` does, it `needs_member`, a member cookie profile, or `none` "
+        "retries it. Null for any other state, and once the video is stored or deleted or another "
+        "job took it over."
+    )
+    retry_now: bool = Field(
+        description="POST /api/jobs/{id}/retry takes the job, a retry can help, and none comes "
+        "soon: `next` is `later` or `none`."
     )
     video_state: VideoState | None = Field(
         description="The video's state, `gone` once YouTube no longer serves it."
@@ -141,9 +151,7 @@ def _retryable() -> ColumnElement[bool]:
     )
     archive = and_(
         Job.kind == JobKind.ARCHIVE,
-        Video.state.not_in(
-            [VideoState.COMPLETE, VideoState.STAGED, VideoState.DELETED, VideoState.GONE]
-        ),
+        Video.state.not_in(SETTLED),
         ~exists().where(newer),
     )
     replace = and_(
@@ -219,12 +227,15 @@ async def jobs(
         "channel_id",
         "channel_name",
         "reason",
-        "retryable",
+        "next",
+        "retry_now",
         "video_state",
         "dismissable",
         "dismissed",
         "dismiss_kind",
     }
+    rows = (await session.execute(q)).all()
+    events = await next_events(session, [r[0] for r in rows], datetime.now(UTC))
     return [
         JobOut(
             **{f: getattr(j, f) for f in own},
@@ -232,15 +243,14 @@ async def jobs(
             channel_id=cid,
             channel_name=name,
             reason=job_reason(j.log_tail),
-            retryable=bool(retryable),
+            next=(event := events.get(j.id)),
+            retry_now=bool(retryable) and event is not None and event.event in ("later", "none"),
             video_state=video_state,
             dismissable=bool(dismissable),
             dismissed=dismissed,
             dismiss_kind=JOB_FAILED[j.kind],
         )
-        for j, title, cid, name, video_state, retryable, dismissable, dismissed in (
-            await session.execute(q)
-        )
+        for j, title, cid, name, video_state, retryable, dismissable, dismissed in rows
     ]
 
 

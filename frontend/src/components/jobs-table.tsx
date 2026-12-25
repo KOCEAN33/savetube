@@ -253,7 +253,7 @@ export function JobsTable({
                         gone
                       </span>
                     )}
-                    {j.retryable && (
+                    {j.retry_now && (
                       <Button
                         size="xs"
                         variant="outline"

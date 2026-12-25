@@ -1585,7 +1585,7 @@ def test_api_lists_download_kinds_together_and_retries_a_failed_replace(settings
         listed = api.get("/api/jobs", params={"kind": ["archive", "replace"]}).json()
         r = api.post("/api/jobs/40/retry")
 
-    assert [(j["id"], j["kind"], j["format_id"], j["retryable"]) for j in listed] == [
+    assert [(j["id"], j["kind"], j["format_id"], j["retry_now"]) for j in listed] == [
         (41, "archive", None, False),
         (40, "replace", "299", True),
     ]

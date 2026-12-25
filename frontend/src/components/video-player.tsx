@@ -85,7 +85,7 @@ function FailedNote({ id, state }: { id: string; state: string }) {
           <Clock iso={job.finished_at} />
         </span>
         {job.dismissed && <span className="text-xs text-muted-foreground">dismissed</span>}
-        {job.retryable && (
+        {job.retry_now && (
           <Button
             size="sm"
             variant="outline"

@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import and_, delete, func, insert, or_, select
+from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased, defer
@@ -24,6 +24,7 @@ from savetube import cookies, limits, logs, membership, words
 from savetube.config import Settings
 from savetube.db.models import (
     Channel,
+    GlobalWords,
     Job,
     JobKind,
     JobState,
@@ -49,6 +50,8 @@ log = logging.getLogger(__name__)
 MAX_ARCHIVE_ATTEMPTS = 3
 # Past MAX_ARCHIVE_ATTEMPTS, the wait after each failure that may pass.
 RETRY_AFTER = timedelta(days=7)
+# A video in one of these is stored, or left alone for good, so no poll queues it.
+SETTLED = (VideoState.COMPLETE, VideoState.STAGED, VideoState.DELETED, VideoState.GONE)
 # Live detection owns these. An archive download of one would wait or fail.
 _UNFINISHED_LIVE = frozenset({"is_live", "is_upcoming", "post_live"})
 
@@ -70,6 +73,11 @@ async def disabled(session: AsyncSession, source: Source) -> bool:
     return not (await session.get(Source, source.parent_id)).enabled
 
 
+def _polled(parent: type[Source]) -> ColumnElement[bool]:
+    """`disabled` in SQL, negated. The query must outer join `parent` on Source.parent_id."""
+    return and_(Source.enabled, or_(Source.parent_id.is_(None), parent.enabled))
+
+
 async def due_sources(session: AsyncSession, now: datetime) -> list[int]:
     interval = func.make_interval(0, 0, 0, 0, 0, Source.poll_interval_minutes)
     parent = aliased(Source)
@@ -77,9 +85,7 @@ async def due_sources(session: AsyncSession, now: datetime) -> list[int]:
         select(Source.id)
         .outerjoin(parent, parent.id == Source.parent_id)
         .where(
-            Source.enabled,
-            # A disabled `playlists` source holds its children too.
-            Source.parent_id.is_(None) | parent.enabled,
+            _polled(parent),
             (Source.last_polled_at.is_(None)) | (Source.last_polled_at + interval <= now),
         )
         .order_by(Source.last_polled_at.asc().nulls_first(), Source.id)
@@ -277,43 +283,8 @@ async def sync(
     await _link(session, source.id, list(videos))
 
     wanted = list(entries)
-    active = set(
-        await session.scalars(
-            # A running recording, merging after its live ended, stores the
-            # video unless it fails. A VOD beside it would race it for one
-            # tree directory. A queued record job does not count: outside a
-            # cluster no recorder ever takes it.
-            select(Job.video_id).where(
-                Job.video_id.in_(wanted),
-                or_(
-                    and_(
-                        Job.kind == JobKind.ARCHIVE,
-                        Job.state.in_([JobState.QUEUED, JobState.RUNNING]),
-                    ),
-                    and_(Job.kind == JobKind.RECORD, Job.state == JobState.RUNNING),
-                ),
-            )
-        )
-    )
-    # Each video's failed archive jobs and its newest failure.
-    failures = {
-        vid: (count, finished_at, log_tail)
-        for vid, count, finished_at, log_tail in await session.execute(
-            select(
-                Job.video_id,
-                func.count().over(partition_by=Job.video_id),
-                Job.finished_at,
-                Job.log_tail,
-            )
-            .where(
-                Job.video_id.in_(wanted),
-                Job.kind == JobKind.ARCHIVE,
-                Job.state == JobState.FAILED,
-            )
-            .order_by(Job.video_id, Job.finished_at.desc().nulls_last())
-            .ext(distinct_on(Job.video_id))
-        )
-    }
+    active = await in_flight(session, wanted)
+    failures = await _failures(session, wanted)
     now = datetime.now(UTC)
     jobs = []
     for vid in wanted:
@@ -343,15 +314,125 @@ async def sync(
     return result
 
 
+async def in_flight(session: AsyncSession, video_ids: list[str]) -> set[str]:
+    """The videos a job is about to store, which no poll queues."""
+    return set(
+        await session.scalars(
+            # A running recording, merging after its live ended, stores the
+            # video unless it fails. A VOD beside it would race it for one
+            # tree directory. A queued record job does not count: outside a
+            # cluster no recorder ever takes it.
+            select(Job.video_id).where(
+                Job.video_id.in_(video_ids),
+                or_(
+                    and_(
+                        Job.kind == JobKind.ARCHIVE,
+                        Job.state.in_([JobState.QUEUED, JobState.RUNNING]),
+                    ),
+                    and_(Job.kind == JobKind.RECORD, Job.state == JobState.RUNNING),
+                ),
+            )
+        )
+    )
+
+
+async def _failures(
+    session: AsyncSession, video_ids: list[str]
+) -> dict[str, tuple[int, datetime | None, str | None]]:
+    """Each video's number of failed archive jobs, and its newest failure's end and log_tail."""
+    return {
+        vid: (count, finished_at, log_tail)
+        for vid, count, finished_at, log_tail in await session.execute(
+            select(
+                Job.video_id,
+                func.count().over(partition_by=Job.video_id),
+                Job.finished_at,
+                Job.log_tail,
+            )
+            .where(
+                Job.video_id.in_(video_ids),
+                Job.kind == JobKind.ARCHIVE,
+                Job.state == JobState.FAILED,
+            )
+            .order_by(Job.video_id, Job.finished_at.desc().nulls_last())
+            .ext(distinct_on(Job.video_id))
+        )
+    }
+
+
+def _retry_from(count: int, finished_at: datetime | None, log_tail: str | None) -> datetime | None:
+    """From when polls queue a video with these failures (`_failures`) again, None for never."""
+    if count < MAX_ARCHIVE_ATTEMPTS:
+        return datetime.min.replace(tzinfo=UTC)
+    tail = log_tail or ""
+    if tail == NO_MEMBER or permanent(tail) or finished_at is None:
+        return None
+    return finished_at + RETRY_AFTER
+
+
 def _given_up(
     count: int, finished_at: datetime | None, log_tail: str | None, now: datetime
 ) -> bool:
-    if count < MAX_ARCHIVE_ATTEMPTS:
-        return False
-    tail = log_tail or ""
-    if tail == NO_MEMBER or permanent(tail):
-        return True
-    return finished_at is None or now - finished_at < RETRY_AFTER
+    retry_from = _retry_from(count, finished_at, log_tail)
+    return retry_from is None or now < retry_from
+
+
+async def retry_times(
+    session: AsyncSession, videos: list[Video], profiles: list[str]
+) -> dict[str, datetime]:
+    """From when polls queue each video again, a past time for the next poll. A
+    video no poll queues is left out. The caller leaves out the videos
+    `in_flight` or SETTLED. A video passes by its source's last listing, and
+    `profiles` are the present cookie profiles."""
+    by_id = {v.id: v for v in videos}
+    parent = aliased(Source)
+    listed = (
+        await session.execute(
+            select(ListingEntry, Source, parent)
+            # A poll links every stored video it lists, and only this side has an index by video.
+            .join(
+                VideoSource,
+                and_(
+                    VideoSource.source_id == ListingEntry.source_id,
+                    VideoSource.video_id == ListingEntry.video_id,
+                ),
+            )
+            .join(Source, Source.id == ListingEntry.source_id)
+            .outerjoin(parent, parent.id == Source.parent_id)
+            .where(
+                VideoSource.video_id.in_(by_id),
+                ListingEntry.channel_id.is_not(None),
+                Source.archiving,
+                _polled(parent),
+            )
+        )
+    ).all()
+    channel_ids = {e.channel_id for e, _, _ in listed} | {s.channel_id for _, s, _ in listed}
+    # Held here, so `_wants` reads each row from the session and not from the database.
+    held = [
+        await session.get(GlobalWords, 1),
+        *await session.scalars(select(Channel).where(Channel.id.in_(channel_ids - {None}))),
+    ]
+    members = await membership.member_channels(
+        session, [e.channel_id for e, _, _ in listed], profiles
+    )
+    passing: set[str] = set()
+    for row, source, _ in listed:
+        if row.video_id in passing:
+            continue
+        is_members = by_id[row.video_id].type is VideoType.MEMBERS
+        entry = {
+            "title": row.title,
+            "channel_id": row.channel_id,
+            "timestamp": row.published_at.timestamp() if row.published_at else None,
+            "availability": "subscriber_only" if is_members else None,
+        }
+        if await _wants(session, source, entry, members):
+            passing.add(row.video_id)
+    del held
+    failures = await _failures(session, list(passing))
+    times = {vid: _retry_from(*failures.get(vid, (0, None, None))) for vid in passing}
+    return {vid: at for vid, at in times.items() if at is not None}
 
 
 async def _link(session: AsyncSession, source_id: int, video_ids: list[str]) -> None:
@@ -398,9 +479,8 @@ async def _droppable(
         .where(
             VideoSource.video_id.in_([r.video_id for r in rows]),
             Source.id != source_id,
-            Source.enabled,
             Source.archiving,
-            Source.parent_id.is_(None) | parent.enabled,
+            _polled(parent),
         )
     )
     # A private playlist entry lists no channel. Its video row holds the uploader's.
@@ -442,6 +522,9 @@ async def _replace_listing(
                 "video_id": vid,
                 "channel_id": e["channel_id"],
                 "title": e.get("title") or "",
+                "published_at": datetime.fromtimestamp(e["timestamp"], UTC)
+                if e.get("timestamp") is not None
+                else None,
             }
             for vid, e in listed.items()
         ],

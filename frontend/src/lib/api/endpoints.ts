@@ -72,7 +72,7 @@ export const mutations = {
   // Queued jobs only: 409 once the encoder claimed the job.
   cancelEncodeJob: (id: number, pages: EncodePages) =>
     request<Encode>("POST", withQuery(`/api/encode/jobs/${id}/cancel`, pages)),
-  // Retryable jobs only (Job.retryable): queues a new archive job for the video.
+  // A job with Job.retry_now: queues a new archive job for the video, or the same replace.
   retryJob: (id: number) => request<{ job_id: number }>("POST", `/api/jobs/${id}/retry`),
   // Every job retryJob takes at once.
   retryFailedJobs: () => request<{ job_ids: number[] }>("POST", "/api/jobs/retry-failed"),
