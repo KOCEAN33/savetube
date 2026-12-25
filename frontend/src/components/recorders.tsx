@@ -31,9 +31,10 @@ function RecordingProgress({ job, now }: { job: Job; now: number }) {
   const p = job.progress
   const elapsed = job.started_at ? (now - Date.parse(job.started_at)) / 1000 : null
   const parts = [
-    p && "step" in p ? STEP_LABELS[p.step] : null,
-    p && "done" in p ? `${formatBytes(p.done)} so far` : "waiting for the first bytes",
-    p && "speed" in p && p.speed !== null ? `${formatBytes(p.speed)}/s` : null,
+    !p && "waiting for the first bytes",
+    p && "step" in p && STEP_LABELS[p.step],
+    p && "done" in p && `${formatBytes(p.done)} so far`,
+    p && "speed" in p && p.speed !== null && `${formatBytes(p.speed)}/s`,
     job.started_at ? `started ${formatClock(job.started_at)}` : null,
     job.scheduled_at ? `scheduled ${formatClock(job.scheduled_at)}` : null,
     elapsed !== null ? `elapsed ${formatDuration(elapsed)}` : null,
