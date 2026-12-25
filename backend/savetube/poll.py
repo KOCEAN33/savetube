@@ -52,8 +52,12 @@ MAX_ARCHIVE_ATTEMPTS = 3
 RETRY_AFTER = timedelta(days=7)
 # A video in one of these is stored, or left alone for good, so no poll queues it.
 SETTLED = (VideoState.COMPLETE, VideoState.STAGED, VideoState.DELETED, VideoState.GONE)
-# A source whose failed polls span this many of its intervals keeps failing.
+# A source keeps failing once its failed polls span this many of its intervals, or
+# FAILING_SPAN when that is shorter: three of the longest intervals are three weeks.
 FAILING_INTERVALS = 3
+FAILING_SPAN = timedelta(days=1)
+# Polls further apart than this many intervals say nothing about the time between them.
+GAP_INTERVALS = 2
 # Live detection owns these. An archive download of one would wait or fail.
 _UNFINISHED_LIVE = frozenset({"is_live", "is_upcoming", "post_live"})
 
@@ -76,12 +80,24 @@ async def disabled(session: AsyncSession, source: Source) -> bool:
 
 
 def keeps_failing(source: Source) -> bool:
-    """Its polls have failed for so long that the next one is no answer. By the
-    last poll and not the clock, so a stopped scheduler fails no source."""
+    """Its polls have failed for so long that the next one is no answer, which takes
+    two of them or more. Counted to the last poll and not the clock, and from
+    `_failing_since`, so time without polls fails no source."""
     if source.failing_since is None or source.last_polled_at is None:
         return False
     interval = timedelta(minutes=source.poll_interval_minutes)
-    return source.last_polled_at - source.failing_since >= FAILING_INTERVALS * interval
+    span = min(FAILING_INTERVALS * interval, FAILING_SPAN)
+    return source.last_polled_at - source.failing_since >= span
+
+
+def _failing_since(source: Source, now: datetime) -> datetime:
+    """The `failing_since` of a source whose poll at `now` failed. Read before
+    `last_polled_at` moves to `now`. It starts again after a gap in the polls,
+    such as a disabled source or a stopped scheduler."""
+    if source.failing_since is None or source.last_polled_at is None:
+        return now
+    gap = GAP_INTERVALS * timedelta(minutes=source.poll_interval_minutes)
+    return now if now - source.last_polled_at > gap else source.failing_since
 
 
 def _polled(parent: type[Source]) -> ColumnElement[bool]:
@@ -707,9 +723,9 @@ async def _poll_source(
         )
         async with sessionmaker() as session:
             source = await session.get(Source, source_id)
+            source.failing_since = _failing_since(source, now)
             source.last_polled_at = now
             source.last_error = logs.clip(f"{type(e).__name__}: {e}", logs.STORED_CHARS)
-            source.failing_since = source.failing_since or now
             await session.commit()
         return
 

@@ -235,7 +235,8 @@ class Source(Base):
     archiving: Mapped[bool] = mapped_column(default=False, server_default=true())
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
-    # The first failed poll since the last one that worked. Null while polls work.
+    # The first failed poll since the last one that worked, or since a gap in the
+    # polls (savetube.poll). Null while polls work.
     failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The last listing was empty, so its `listing_entry` rows are of an earlier one.
     listing_empty: Mapped[bool] = mapped_column(default=False, server_default=false())

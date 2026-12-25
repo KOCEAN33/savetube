@@ -260,8 +260,8 @@ async def test_an_unfinished_live_is_left_to_a_poll_after_it_ends(settings, live
     assert await _poll_again(settings, _listing(_entry(live_status="was_live"))) == ["v1"]
 
 
-async def _fail_poll(settings, error):
-    """A due poll of source 1 that fails. Then an hour, its interval, passes."""
+async def _fail_poll(settings, error, wait=timedelta(hours=1)):
+    """A due poll of source 1 that fails. Then `wait` passes, by default its interval."""
     from yt_dlp.utils import DownloadError
 
     from savetube.poll import poll_source
@@ -276,8 +276,8 @@ async def _fail_poll(settings, error):
     await engine.dispose()
     _sql(
         settings,
-        "UPDATE source SET last_polled_at = last_polled_at - interval '1 hour',"
-        " failing_since = failing_since - interval '1 hour'",
+        f"UPDATE source SET last_polled_at = last_polled_at - interval '{wait.total_seconds()} s',"
+        f" failing_since = failing_since - interval '{wait.total_seconds()} s'",
     )
 
 
@@ -310,6 +310,52 @@ async def test_a_source_that_keeps_failing_retries_nothing_and_is_on_home(
     assert queued == ["v1"]
     assert _home(settings) == []
     assert _sql_rows(settings, "SELECT failing_since FROM source") == [(None,)]
+
+
+MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("interval", "waits", "on_home"),
+    [
+        (10 * MINUTE, [10 * MINUTE] * 3, [False, False, False, True]),
+        (10 * MINUTE, [10 * MINUTE, 19 * MINUTE, 10 * MINUTE], [False, False, False, True]),
+        (HOUR, [HOUR, 110 * MINUTE, 110 * MINUTE], [False, False, False, True]),
+        (6 * HOUR, [6 * HOUR] * 3, [False, False, False, True]),
+        (12 * HOUR, [12 * HOUR] * 2, [False, False, True]),
+        (DAY, [DAY], [False, True]),
+        (7 * DAY, [7 * DAY], [False, True]),
+        (7 * DAY, [13 * DAY, 13 * DAY], [False, True, True]),
+        (HOUR, [5 * HOUR, HOUR, HOUR, HOUR], [False, False, False, False, True]),
+        (HOUR, [HOUR, HOUR, HOUR, 5 * HOUR], [False, False, False, True, False]),
+        (7 * DAY, [15 * DAY, 7 * DAY], [False, False, True]),
+    ],
+    ids=[
+        "10_minutes",
+        "10_minutes_late",
+        "1_hour_late_twice",
+        "6_hours",
+        "12_hours",
+        "1_day",
+        "7_days",
+        "7_days_late_twice",
+        "gap_after_the_first",
+        "gap_once_listed",
+        "7_days_gap",
+    ],
+)
+async def test_a_source_is_on_home_once_its_polls_failed_for_three_intervals_or_a_day(
+    settings, interval, waits, on_home
+):
+    await _listed(settings, _entry())
+    _sql(settings, f"UPDATE source SET poll_interval_minutes = {interval // MINUTE}")
+
+    answers = []
+    for wait in [*waits, interval]:
+        await _fail_poll(settings, "ERROR: [youtube:tab] @a: The read operation timed out", wait)
+        answers.append(_home(settings) == [("source_failing", ["1"])])
+
+    assert answers == on_home
 
 
 async def test_a_failure_no_source_lists_anymore_is_retried_by_nothing(settings):
