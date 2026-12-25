@@ -12,6 +12,19 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${value.toFixed(digits)} ${BYTE_UNITS[unit]}`
 }
 
+/** A value axis from zero to at least `max` bytes: round steps, all labeled in one unit. */
+export function byteAxis(max: number): { ticks: number[]; label: (bytes: number) => string } {
+  const unit = max < 1 ? 0 : Math.min(Math.floor(Math.log2(max) / 10), BYTE_UNITS.length - 1)
+  const size = 1024 ** unit
+  const label = (bytes: number) => `${formatCount(bytes / size)} ${BYTE_UNITS[unit]}`
+  if (max <= 0) return { ticks: [0], label }
+  const rough = max / size / 4
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 5, 10].map((n) => n * power).find((s) => s >= rough) ?? 10 * power
+  const count = Math.ceil(max / size / step)
+  return { ticks: Array.from({ length: count + 1 }, (_, i) => i * step * size), label }
+}
+
 /** A stream's bitrate: "2.5 Mbps" or "130 kbps". */
 export function formatKbps(kbps: number | null | undefined): string {
   if (kbps == null) return "-"

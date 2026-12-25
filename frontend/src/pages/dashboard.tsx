@@ -14,13 +14,13 @@ import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 
 // recharts is large, so the chart is its own chunk and the cards render first.
-const ChartAreaInteractive = lazy(() =>
-  import("@/components/chart-area-interactive").then((m) => ({ default: m.ChartAreaInteractive })),
+const AddedPerDayChart = lazy(() =>
+  import("@/components/added-per-day-chart").then((m) => ({ default: m.AddedPerDayChart })),
 )
 
-// Keep the box model in sync with ChartAreaInteractive so the layout does not
+// Keep the box model in sync with AddedPerDayChart so the layout does not
 // jump: title line 22px, description line 20px, chart 250px.
-function ChartAreaSkeleton() {
+function ChartSkeleton() {
   return (
     <Card>
       <CardHeader>
@@ -46,7 +46,7 @@ function Statistics({ downloads }: { downloads: ReactNode }) {
       <>
         <div className="flex flex-col gap-6 px-4 lg:px-6">
           <Skeleton className="h-40 w-full" />
-          <ChartAreaSkeleton />
+          <ChartSkeleton />
         </div>
         {downloads}
       </>
@@ -57,8 +57,8 @@ function Statistics({ downloads }: { downloads: ReactNode }) {
     <>
       <SectionCards summary={summary.data} daily={daily.data} />
       <div className="px-4 lg:px-6">
-        <Suspense fallback={<ChartAreaSkeleton />}>
-          <ChartAreaInteractive daily={daily.data} />
+        <Suspense fallback={<ChartSkeleton />}>
+          <AddedPerDayChart daily={daily.data} />
         </Suspense>
       </div>
       {downloads}
