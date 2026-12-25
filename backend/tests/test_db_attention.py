@@ -123,6 +123,25 @@ def test_a_failing_source_with_a_channel_is_listed(settings):
     assert (item["key"], item["channel_id"]) == ("1", "UC1")
 
 
+def test_a_failing_playlist_of_a_disabled_playlists_source_is_not_listed(settings):
+    _videos(settings)
+    _sql(
+        settings,
+        "INSERT INTO source (id, url, kind, channel_id, parent_id, enabled,"
+        " poll_interval_minutes, last_error) VALUES"
+        " (1, 'https://a/1', 'playlists', 'UC1', NULL, false, 60, NULL),"
+        " (2, 'https://a/2', 'playlist', 'UC1', 1, true, 60, 'HTTPError: 500')",
+    )
+
+    with _api(settings) as api:
+        off = _listed(api)
+        _sql(settings, "UPDATE source SET enabled = true WHERE id = 1")
+        on = _listed(api)
+
+    assert off == []
+    assert on == [("source_failing", "2")]
+
+
 def test_a_cookie_profile_whose_account_read_failed_is_listed(settings):
     _sql(
         settings,

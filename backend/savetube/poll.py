@@ -100,7 +100,7 @@ def _failing_since(source: Source, now: datetime) -> datetime:
     return now if now - source.last_polled_at > gap else source.failing_since
 
 
-def _polled(parent: type[Source]) -> ColumnElement[bool]:
+def polled(parent: type[Source]) -> ColumnElement[bool]:
     """`disabled` in SQL, negated. The query must outer join `parent` on Source.parent_id."""
     return and_(Source.enabled, or_(Source.parent_id.is_(None), parent.enabled))
 
@@ -112,7 +112,7 @@ async def due_sources(session: AsyncSession, now: datetime) -> list[int]:
         select(Source.id)
         .outerjoin(parent, parent.id == Source.parent_id)
         .where(
-            _polled(parent),
+            polled(parent),
             (Source.last_polled_at.is_(None)) | (Source.last_polled_at + interval <= now),
         )
         .order_by(Source.last_polled_at.asc().nulls_first(), Source.id)
@@ -451,7 +451,7 @@ async def retry_times(
                 ListingEntry.channel_id.is_not(None),
                 Source.archiving,
                 Source.listing_empty.is_(False),
-                _polled(parent),
+                polled(parent),
             )
         )
     ).all()
@@ -535,7 +535,7 @@ async def _droppable(
             VideoSource.video_id.in_([r.video_id for r in rows]),
             Source.id != source_id,
             Source.archiving,
-            _polled(parent),
+            polled(parent),
         )
     )
     # A private playlist entry lists no channel. Its video row holds the uploader's.

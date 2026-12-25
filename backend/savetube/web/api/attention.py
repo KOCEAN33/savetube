@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from savetube import formats
 from savetube.attention import (
@@ -35,7 +36,7 @@ from savetube.db.models import (
     VideoState,
 )
 from savetube.next_event import LEFT_TO_USER, next_events
-from savetube.poll import keeps_failing
+from savetube.poll import keeps_failing, polled
 from savetube.watch import replace_active, upgrades
 from savetube.web.api.deps import Session
 from savetube.web.api.jobs import job_reason
@@ -278,10 +279,12 @@ def _codec(pick: formats.Pick) -> str:
 
 async def _sources(session: AsyncSession) -> list[_Found]:
     # A source without a channel shows in Sources waiting instead.
+    parent = aliased(Source)
     rows = await session.execute(
         select(Source, Channel.name)
         .join(Channel, Channel.id == Source.channel_id)
-        .where(Source.enabled.is_(True), Source.last_error.is_not(None))
+        .outerjoin(parent, parent.id == Source.parent_id)
+        .where(polled(parent), Source.last_error.is_not(None))
     )
     return [
         _found(
