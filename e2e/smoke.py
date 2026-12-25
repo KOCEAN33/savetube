@@ -5,12 +5,13 @@ The manifest comes from `seed.py`. Exits 1 when any check fails.
 
 Every check opens its page in a fresh browser context and fails on a console
 error, an uncaught page error, an /api response of 400 or more, or an /api
-request that fails for another reason than an abort. A cross-origin image gets
+request that fails for another reason than an abort. A check in `FAILING_API`
+makes the API fail itself, so only its uncaught page errors count. A cross-origin image gets
 a 1x1 PNG, so YouTube thumbnails need no network. Any other cross-origin
 request is aborted and fails the check, because the pages must render offline.
 
 The checks target roles, element types, ids, aria-labels, data-slot attributes
-and URL parameters, never copy text or layout.
+and URL parameters, never copy text. Only the shell checks measure layout.
 """
 
 import base64
@@ -48,6 +49,31 @@ def is_api(url: str) -> bool:
 
 def settle(page: Page) -> None:
     page.wait_for_load_state("networkidle", timeout=TIMEOUT_MS)
+
+
+def patch_api(page: Page, path: str, change) -> None:
+    """Pass the JSON answer of every GET of `path` through `change(body, query)`."""
+
+    def handle(route):
+        if route.request.method != "GET":
+            route.continue_()
+            return
+        response = route.fetch()
+        body = change(response.json(), query_of(route.request.url))
+        route.fulfill(response=response, json=body)
+
+    page.route(lambda url: path_of(url) == path, handle)
+
+
+def in_viewport(page: Page, locator) -> bool:
+    box, size = locator.bounding_box(), page.viewport_size
+    return bool(
+        box
+        and box["x"] >= 0
+        and box["y"] >= 0
+        and box["x"] + box["width"] <= size["width"]
+        and box["y"] + box["height"] <= size["height"]
+    )
 
 
 def check_home(page: Page) -> str:
@@ -314,6 +340,234 @@ def check_formats(page: Page) -> str:
     return f"{rows} rows"
 
 
+LONG_NAME = "International Official Archive Channel 神椿スタジオ公式 " * 3
+PAGES = ["/", "/live", "/videos", "/downloads", "/encode", "/settings"]
+
+
+def check_narrow(page: Page) -> str:
+    """The header stays usable and no page scrolls sideways, whatever the names hold."""
+    until = "2999-01-01T00:00:00Z"
+    patch_api(
+        page, "/api/channels", lambda rows, _: [{**c, "name": LONG_NAME} for c in rows]
+    )
+    patch_api(
+        page, "/api/download-settings", lambda s, _: {**s, "blocked_until": until}
+    )
+    patch_api(
+        page,
+        "/api/cookie-profiles",
+        lambda _names, _query: [
+            {
+                "name": "members-main-profile",
+                "account_name": None,
+                "account_handle": None,
+                "blocked_until": until,
+            }
+        ],
+    )
+    channel = f"/channels/{MANIFEST['channel_id']}"
+    paths = [*PAGES, channel, f"{channel}?tab=downloads", f"/videos/{MANIFEST['video_id']}"]
+    widths = [320, 375, 768, 1280, 2560]
+    for path in paths:
+        page.set_viewport_size({"width": widths[0], "height": 640})
+        page.goto(BASE + path)
+        pause = page.locator("header").get_by_role("button", name="Pause")
+        expect(pause).to_be_visible()
+        settle(page)
+        assert in_viewport(page, page.locator("header h1")), f"{path}: title outside"
+        assert in_viewport(page, pause), f"{path}: pause control outside"
+        for width in widths:
+            page.set_viewport_size({"width": width, "height": 640})
+            wide = page.evaluate("document.documentElement.scrollWidth")
+            assert wide <= width, f"{path} is {wide} px wide in a {width} px viewport"
+    return f"{len(paths)} pages at {widths}"
+
+
+def check_sidebar(page: Page) -> str:
+    page.set_viewport_size({"width": 375, "height": 720})
+    page.goto(BASE + "/")
+    toggle = page.get_by_role("button", name="Toggle Sidebar")
+    sheet = page.get_by_role("dialog", name="Sidebar")
+    channel = f"/channels/{MANIFEST['channel_id']}"
+    # The last two choose the page that is already open, then the logo.
+    for href in ["/downloads", channel, channel, "/"]:
+        toggle.click()
+        expect(sheet).to_be_visible()
+        sheet.locator(f"a[href='{href}']").first.click()
+        expect(sheet).to_have_count(0)
+        expect(page).to_have_url(BASE + href)
+    settle(page)
+
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.reload()
+    sidebar = page.locator("[data-slot=sidebar][data-state]")
+    expect(sidebar).to_have_attribute("data-state", "expanded")
+    for state in ["collapsed", "expanded"]:
+        toggle.click()
+        expect(sidebar).to_have_attribute("data-state", state)
+        page.reload()
+        expect(sidebar).to_have_attribute("data-state", state)
+    settle(page)
+    return "closes on each destination, keeps its state over a reload"
+
+
+def check_titles(page: Page) -> str:
+    titles = {
+        "/": "Home",
+        "/downloads": "Downloads",
+        f"/channels/{MANIFEST['channel_id']}": "E2E Main",
+        f"/videos/{MANIFEST['video_id']}": "Playable smoke video",
+    }
+    for path, name in titles.items():
+        page.goto(BASE + path)
+        expect(page).to_have_title(re.compile(rf"^{name}\b.*savetube$"))
+        settle(page)
+    return ", ".join(titles.values())
+
+
+def check_paging(page: Page) -> str:
+    """Page 2 starts at the top of its list, under a header that stays."""
+
+    def fill(body, query):
+        offset = int(query.get("offset", ["0"])[0])
+        rows = [
+            {**body["items"][0], "id": f"fake{offset + i:07}", "title": f"Row {offset + i}"}
+            for i in range(50)
+        ]
+        return {"total": 120, "items": rows}
+
+    # Only the first page holds a row to copy.
+    page.route(
+        lambda url: path_of(url) == "/api/videos",
+        lambda route: route.fulfill(
+            json=fill(page.request.get(BASE + "/api/videos").json(), query_of(route.request.url))
+        ),
+    )
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.goto(BASE + "/videos")
+    expect(page.get_by_role("link", name="Row 0", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Next page").click()
+    first = page.get_by_role("link", name="Row 50", exact=True)
+    expect(first).to_be_visible()
+    assert in_viewport(page, first), "page 2 does not start at its first row"
+    header = page.get_by_role("columnheader").first
+    page.mouse.move(700, 400)
+    page.mouse.wheel(0, 900)
+    expect(first).not_to_be_in_viewport()
+    assert in_viewport(page, header), "the column header scrolled away"
+    settle(page)
+    return "page 2 starts at its first row, header stays"
+
+
+def fail_api(page: Page, switch: dict[str, bool]) -> None:
+    """Answer every /api request but /api/me with a 500 while `switch["down"]` holds."""
+    page.context.route(
+        lambda url: is_api(url) and path_of(url) != "/api/me",
+        lambda route: (
+            route.fulfill(status=500, json={"detail": "down"})
+            if switch["down"]
+            else route.continue_()
+        ),
+    )
+
+
+def check_load_failure(page: Page) -> str:
+    """Every page names a failed load once, and shows no zero, no Retry and no Loading."""
+    fail_api(page, {"down": True})
+    paths = [
+        *PAGES,
+        f"/channels/{MANIFEST['channel_id']}",
+        f"/channels/{MANIFEST['channel_id']}?tab=downloads",
+        f"/videos/{MANIFEST['video_id']}",
+    ]
+    # Side by side, because each page spends seconds on its quick retries.
+    tabs = [page.context.new_page() for _ in paths]
+    for path, tab in zip(paths, tabs, strict=True):
+        tab.goto(BASE + path)
+    for path, tab in zip(paths, tabs, strict=True):
+        notice = tab.locator("[data-slot=load-notice]")
+        expect(notice).to_contain_text("channels")
+        # The slowest query has used up its quick retries.
+        expect(tab.locator("main [data-slot=skeleton]")).to_have_count(0)
+        expect(tab.get_by_text("Channels", exact=True)).to_be_visible()
+        text = tab.locator("body").inner_text()
+        expect(tab.get_by_role("button", name="Retry", exact=True)).to_have_count(0)
+        for word in ["Loading", "down\n"]:
+            assert word not in text, f"{path} shows {word!r}"
+        assert text.count("Trying again") == 1, f"{path} repeats the failure"
+    return f"{len(paths)} pages"
+
+
+def check_recovery(page: Page) -> str:
+    """A page keeps its data through a failed refetch, and a failed page fills by itself."""
+    switch = {"down": False}
+    fail_api(page, switch)
+    notice = page.locator("[data-slot=load-notice]")
+    page.goto(BASE + "/downloads")
+    row = page.get_by_role("link", name="Playable smoke video", exact=True)
+    expect(row).to_be_visible()
+    switch["down"] = True
+    expect(notice).to_contain_text("jobs")
+    expect(row).to_be_visible()
+
+    page.goto(BASE + "/")
+    expect(notice).to_contain_text("statistics")
+    switch["down"] = False
+    # Longer than the 15 s between two tries.
+    expect(notice).to_be_hidden(timeout=20_000)
+    expect(page.locator("main [data-slot=card]").nth(2)).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Channels \(\d+\)$"))).to_be_visible()
+    return "data kept, then recovered without a reload"
+
+
+def check_stacked_rows(page: Page) -> str:
+    """A phone shows the Encode lists as rows, a failed one with its details behind a button."""
+    job = {
+        "id": 1,
+        "video_id": MANIFEST["video_id"],
+        "title": LONG_NAME,
+        "state": "failed",
+        "profile": "av1",
+        "source_size": 2_000_000,
+        "result_size": None,
+        "reason": "The encoded file is too short",
+        "log_tail": "last log line",
+        "created_at": "2026-10-01T00:00:00Z",
+        "finished_at": "2026-10-01T01:00:00Z",
+        "dismissed": False,
+    }
+    queued = {**job, "id": 2, "state": "queued", "reason": None, "log_tail": None}
+    patch_api(
+        page,
+        "/api/encode",
+        lambda body, _: {
+            **body,
+            "waiting": {"total": 1, "items": [queued]},
+            "finished": {"total": 1, "items": [job]},
+        },
+    )
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.goto(BASE + "/encode")
+    waiting = page.get_by_role("list", name="Waiting").get_by_role("listitem")
+    failed = page.get_by_role("list", name="Finished").get_by_role("listitem")
+    expect(failed).to_have_count(1)
+    expect(page.get_by_role("table")).to_have_count(0)
+    # Only a row with details offers to open.
+    expect(waiting.get_by_role("button")).to_have_count(1)
+    expect(failed.get_by_role("button", name="Requeue")).to_be_visible()
+    details = failed.locator("button[aria-expanded]")
+    expect(details).to_have_attribute("aria-expanded", "false")
+    expect(failed.get_by_text(job["log_tail"])).to_have_count(0)
+    details.focus()
+    page.keyboard.press("Enter")
+    expect(details).to_have_attribute("aria-expanded", "true")
+    expect(failed.get_by_text(job["log_tail"])).to_be_visible()
+    settle(page)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    expect(page.get_by_role("table")).to_have_count(2)
+    return "rows on a phone, tables on a desktop"
+
+
 CHECKS = [
     ("Home", check_home),
     ("Videos", check_videos),
@@ -324,11 +578,23 @@ CHECKS = [
     ("Encode", check_encode),
     ("Video", check_video),
     ("Formats", check_formats),
+    ("Narrow", check_narrow),
+    ("Sidebar", check_sidebar),
+    ("Titles", check_titles),
+    ("Paging", check_paging),
+    ("Load failure", check_load_failure),
+    ("Recovery", check_recovery),
+    ("Stacked rows", check_stacked_rows),
 ]
+# These make the API fail on purpose, so its errors are no problem there.
+FAILING_API = {check_load_failure, check_recovery}
 
 
-def run(browser, name, check) -> bool:
+def run(playwright, name, check) -> bool:
     problems: list[str] = []
+    # A browser per check: Chrome 159 started by Playwright quits by itself, with
+    # exit code 0, about 30 s after its launch.
+    browser = playwright.chromium.launch(channel="chrome", headless=True)
     context = browser.new_context(base_url=BASE)
 
     def outside(route):
@@ -345,6 +611,7 @@ def run(browser, name, check) -> bool:
         "console",
         lambda m: (
             m.type == "error"
+            and check not in FAILING_API
             and problems.append(f"console error: {m.text} at {m.location}")
         ),
     )
@@ -354,6 +621,7 @@ def run(browser, name, check) -> bool:
         lambda r: (
             is_api(r.url)
             and r.status >= 400
+            and check not in FAILING_API
             and problems.append(f"api {r.request.method} {r.url} -> {r.status}")
         ),
     )
@@ -372,7 +640,7 @@ def run(browser, name, check) -> bool:
         problems.append(f"assertion: {type(e).__name__}: {e}")
         traceback.print_exc(file=sys.stderr)
     finally:
-        context.close()
+        browser.close()
     status = "FAIL" if problems else "PASS"
     print(f"{status} {name}: {detail}", flush=True)
     for p in problems:
@@ -382,9 +650,7 @@ def run(browser, name, check) -> bool:
 
 def main() -> int:
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
-        results = [run(browser, name, check) for name, check in CHECKS]
-        browser.close()
+        results = [run(p, name, check) for name, check in CHECKS]
     print(f"{sum(results)}/{len(results)} checks passed", flush=True)
     return 0 if all(results) else 1
 
