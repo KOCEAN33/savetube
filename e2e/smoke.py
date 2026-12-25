@@ -663,6 +663,22 @@ def check_search(page: Page) -> str:
     return "filtered while typing, restored by back"
 
 
+def check_failure_note(page: Page) -> str:
+    """A failed video's page says what happens next, and offers a retry only where it helps."""
+    # The seed's failures: one waits a week, one is retried soon, one needs a member cookie.
+    failures = {
+        "e2eFail0001": ("Next automatic try", 1),
+        "e2eNext0001": ("Tries again at the next poll.", 0),
+        "e2eMembr002": ("Add a member cookie profile.", 0),
+    }
+    for video_id, (text, retries) in failures.items():
+        page.goto(f"{BASE}/videos/{video_id}")
+        expect(page.locator("main").get_by_text(text)).to_be_visible()
+        expect(page.get_by_role("button", name="Retry now", exact=True)).to_have_count(retries)
+        settle(page)
+    return ", ".join(text for text, _ in failures.values())
+
+
 def check_back_link(page: Page) -> str:
     """The video page links back to the list it was opened from, with its filters."""
     video = f"/videos/{MANIFEST['video_id']}"
@@ -2116,6 +2132,7 @@ CHECKS = [
     ("Video list", check_video_list),
     ("Search", check_search),
     ("Back link", check_back_link),
+    ("Failure note", check_failure_note),
     ("Live", check_live),
     ("Downloads", check_downloads),
     ("Channel", check_channel),

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { useDismiss } from "@/hooks/use-dismiss"
 import { api, mutations, type VideoDetail } from "@/lib/api"
 import { thumbUrl } from "@/lib/channel"
+import { nextText } from "@/lib/next-event"
 import { queryKeys } from "@/lib/query-keys"
 import { getSubtitleLang, setSubtitleLang } from "@/lib/subtitles"
 import { cn } from "@/lib/utils"
@@ -57,7 +58,7 @@ function StagedNote() {
 }
 
 // The newest failed run of a video without a stored file: its reason and log
-// in place, with the Retry and Dismiss of its row on the Downloads page. An
+// in place, what happens next, and the actions of its row on the Downloads page. An
 // interrupted row gets a higher id than the job that then fails, so it is left out.
 function FailedNote({ id, state }: { id: string; state: string }) {
   const queryClient = useQueryClient()
@@ -93,7 +94,7 @@ function FailedNote({ id, state }: { id: string; state: string }) {
             disabled={retry.isPending}
             onClick={() => retry.mutate(job.id)}
           >
-            Retry
+            Retry now
           </Button>
         )}
         {job.dismissable && (
@@ -107,6 +108,7 @@ function FailedNote({ id, state }: { id: string; state: string }) {
           </Button>
         )}
       </div>
+      <p className="text-muted-foreground">{nextText(job)}</p>
       {job.log_tail && (
         <pre className="max-h-60 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap break-all">
           {job.log_tail}
