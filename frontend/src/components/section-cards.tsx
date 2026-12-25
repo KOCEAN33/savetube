@@ -52,11 +52,13 @@ function StatCard({
 export function SectionCards({
   summary,
   daily,
+  timezone,
 }: {
   summary: StatsSummary
   daily: DailyStat[]
+  timezone: string
 }) {
-  const cutoffDay = isoDay(7)
+  const cutoffDay = isoDay(timezone, 7)
   const week = daily.filter((d) => d.day > cutoffDay)
   const weekBytes = week.reduce((sum, d) => sum + d.bytes, 0)
   const weekCount = week.reduce((sum, d) => sum + d.count, 0)

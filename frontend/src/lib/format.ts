@@ -80,13 +80,12 @@ export function formatLength(seconds: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`
 }
 
-/** Local calendar day `daysAgo` days before today, as YYYY-MM-DD. */
-export function isoDay(daysAgo = 0): string {
-  const d = new Date()
-  d.setDate(d.getDate() - daysAgo)
-  const month = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${d.getFullYear()}-${month}-${day}`
+/** Calendar day `daysAgo` days before today in `timeZone`, as YYYY-MM-DD. */
+export function isoDay(timeZone: string, daysAgo = 0): string {
+  // The Swedish date format is YYYY-MM-DD, which Date reads as midnight UTC.
+  const d = new Date(new Date().toLocaleDateString("sv-SE", { timeZone }))
+  d.setUTCDate(d.getUTCDate() - daysAgo)
+  return d.toISOString().slice(0, 10)
 }
 
 /** yt-dlp upload_date is YYYYMMDD. ISO dates pass through. */

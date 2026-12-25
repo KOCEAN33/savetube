@@ -39,9 +39,11 @@ function ChartSkeleton() {
 function Statistics({ downloads }: { downloads: ReactNode }) {
   const summary = useQuery({ queryKey: queryKeys.statsSummary(), queryFn: api.statsSummary })
   const daily = useQuery({ queryKey: queryKeys.statsDaily(90), queryFn: () => api.statsDaily(90) })
+  // The API counts a day in this zone, not the browser's.
+  const settings = useQuery({ queryKey: queryKeys.downloadSettings(), queryFn: api.downloadSettings })
 
-  if (!summary.data || !daily.data) {
-    if (loadFailed(summary) || loadFailed(daily)) return downloads
+  if (!summary.data || !daily.data || !settings.data) {
+    if (loadFailed(summary) || loadFailed(daily) || loadFailed(settings)) return downloads
     return (
       <>
         <div className="flex flex-col gap-6 px-4 lg:px-6">
@@ -53,12 +55,13 @@ function Statistics({ downloads }: { downloads: ReactNode }) {
     )
   }
 
+  const { timezone } = settings.data
   return (
     <>
-      <SectionCards summary={summary.data} daily={daily.data} />
+      <SectionCards summary={summary.data} daily={daily.data} timezone={timezone} />
       <div className="px-4 lg:px-6">
         <Suspense fallback={<ChartSkeleton />}>
-          <AddedPerDayChart daily={daily.data} />
+          <AddedPerDayChart daily={daily.data} timezone={timezone} />
         </Suspense>
       </div>
       {downloads}

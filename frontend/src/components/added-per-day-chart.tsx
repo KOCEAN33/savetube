@@ -45,7 +45,7 @@ const RANGE_KEYS = Object.keys(RANGES) as Range[]
 // "2026-12-18" as "12/18", the form `formatClock` gives a day.
 const shortDay = (day: string) => day.slice(5).replace("-", "/")
 
-export function AddedPerDayChart({ daily }: { daily: DailyStat[] }) {
+export function AddedPerDayChart({ daily, timezone }: { daily: DailyStat[]; timezone: string }) {
   const isMobile = useIsMobile()
   const [chosen, setRange] = React.useState<Range>()
   const range = chosen ?? (isMobile ? "7d" : "90d")
@@ -55,10 +55,10 @@ export function AddedPerDayChart({ daily }: { daily: DailyStat[] }) {
   const data = React.useMemo(() => {
     const byDay = new Map(daily.map((d) => [d.day, d]))
     return Array.from({ length: days }, (_, i) => {
-      const day = isoDay(days - 1 - i)
+      const day = isoDay(timezone, days - 1 - i)
       return { day, bytes: byDay.get(day)?.bytes ?? 0, count: byDay.get(day)?.count ?? 0 }
     })
-  }, [daily, days])
+  }, [daily, days, timezone])
   const axis = byteAxis(Math.max(...data.map((d) => d.bytes)))
 
   return (
