@@ -5,7 +5,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { DownloadBlocks } from "@/components/download-blocks"
 import { LeaveGuard } from "@/components/leave-guard"
 import { LoadNotice } from "@/components/load-notice"
-import { LoginWall } from "@/components/login-wall"
+import { LoginCover, LoginWall } from "@/components/login-wall"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useMe } from "@/hooks/use-me"
@@ -28,12 +28,16 @@ export function AppLayout() {
     }
   }, [signedIn, search, setSearch])
 
-  if (me.data === null) return <LoginWall />
+  const signedOut = me.data === null
+  const [opened, setOpened] = useState(false)
+  if (signedOut && !opened) return <LoginWall />
   // The pages would only show their own "Not signed in" errors meanwhile.
   if (me.data === undefined && !loadFailed(me)) return null
+  if (!opened) setOpened(true)
 
   return (
     <SidebarProvider
+      inert={signedOut}
       open={sidebarOpen}
       onOpenChange={(open) => {
         setSidebarOpen(open)
@@ -46,6 +50,7 @@ export function AppLayout() {
         } as CSSProperties
       }
     >
+      {signedOut && <LoginCover />}
       <AppSidebar variant="inset" />
       {/* min-w-0 keeps wide content from widening the page: it truncates, wraps or
           scrolls inside its own box. */}

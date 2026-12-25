@@ -15,5 +15,6 @@ async function me(): Promise<Me | null> {
 }
 
 export function useMe() {
-  return useQuery({ queryKey: queryKeys.me(), queryFn: me })
+  // Coming back from a login in another tab lifts the wall at once.
+  return useQuery({ queryKey: queryKeys.me(), queryFn: me, refetchOnWindowFocus: "always" })
 }

@@ -16,7 +16,7 @@ import { router } from "@/router"
 import "./index.css"
 
 // A session that ends while the app is open: any 401 refetches /api/me, and
-// its 401 replaces the app with the login wall.
+// its 401 puts the login wall over the app.
 function onError(error: Error) {
   if (error instanceof ApiError && error.status === 401) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.me(), refetchType: "all" })

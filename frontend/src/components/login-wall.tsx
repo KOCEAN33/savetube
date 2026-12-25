@@ -1,4 +1,7 @@
+import { useEffect } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { ArchiveIcon } from "lucide-react"
+import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -52,5 +55,27 @@ export function LoginWall() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+// The wall over an app whose session ended. The app stays mounted with what the
+// user typed, and comes back once a login in any tab renews the session. As a
+// modal dialog the wall also takes over from a dialog the app had open.
+export function LoginCover() {
+  const queryClient = useQueryClient()
+  // The queries that failed without a session do not retry a 401 by themselves.
+  useEffect(() => () => void queryClient.invalidateQueries(), [queryClient])
+  return (
+    <DialogPrimitive.Root open>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="fixed inset-0 z-50 overflow-y-auto outline-none"
+        >
+          <DialogPrimitive.Title className="sr-only">Log in</DialogPrimitive.Title>
+          <LoginWall />
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }
