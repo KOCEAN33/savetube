@@ -82,14 +82,19 @@ export function WordListEditor({
       {words.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {words.map((w) => (
-            <Badge key={w} variant="secondary" className="pr-0.5">
-              {w}
+            // Wraps a long word, so the button after it stays in reach.
+            <Badge
+              key={w}
+              variant="secondary"
+              className="h-auto min-h-5 max-w-full shrink rounded-xl pr-0.5 whitespace-normal"
+            >
+              <span className="min-w-0 wrap-anywhere">{w}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Remove ${w}`}
-                className="size-4"
+                className="size-4 shrink-0"
                 disabled={disabled}
                 onClick={() => onChange(words.filter((x) => x !== w))}
               >
@@ -172,15 +177,18 @@ export function SuggestionChips({
           return (
             <li
               key={word}
-              className="flex h-6 items-center gap-1 rounded-md border border-dashed px-2 text-xs text-muted-foreground"
+              className="flex min-h-6 max-w-full items-center gap-1 rounded-md border border-dashed px-2 text-xs text-muted-foreground"
             >
-              <span>{word}</span>
+              <span className="min-w-0 wrap-anywhere">{word}</span>
               <span>{list === "include_words" ? "included" : "excluded"}</span>
             </li>
           )
         return (
-          <li key={word} className="flex items-center gap-0.5 rounded-md border pl-2 text-xs">
-            <span>{word}</span>
+          <li
+            key={word}
+            className="flex max-w-full items-center gap-0.5 rounded-md border pl-2 text-xs"
+          >
+            <span className="min-w-0 wrap-anywhere">{word}</span>
             <span className="text-muted-foreground">{count}</span>
             <Button
               type="button"
