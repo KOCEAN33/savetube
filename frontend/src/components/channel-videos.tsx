@@ -1,13 +1,11 @@
-import { useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
-import { Link } from "react-router"
+import { Link, useSearchParams } from "react-router"
 
 import { Clock } from "@/components/clock"
 import { Pagination } from "@/components/pagination"
 import { QueryState } from "@/components/query-state"
 import { Badge } from "@/components/ui/badge"
-import { VideoYouTubeLink } from "@/components/youtube-link"
 import { usePageParam } from "@/hooks/use-page-param"
 import { api, type Source, type Video, type VideoOrder, type VideoType } from "@/lib/api"
 import { sourceLabel, thumbUrl } from "@/lib/channel"
@@ -19,14 +17,13 @@ const PAGE = 30
 // A tab's list keeps its page under `page`, each playlist fold under its own key.
 const PAGE_KEY = "page"
 const playlistPageKey = (sourceId: number) => `pl${sourceId}`
+// Holds the id of each open playlist fold, so back from a video finds its list open.
+const OPEN_KEY = "open"
 
 // Which stored videos a list shows: the channel's by the channel list rule, or one source's.
 export type VideoScope = { listedBy: string; type: VideoType } | { sourceId: number }
 
 const videoHref = (id: string) => `/videos/${encodeURIComponent(id)}`
-
-// The YouTube link sits on the thumbnail's top left corner.
-const OVERLAY = "absolute top-3 left-4 rounded bg-background/80 p-1 text-foreground"
 
 function useStoredVideos(scope: VideoScope, q: string, order: VideoOrder, page: number) {
   const filter =
@@ -51,7 +48,7 @@ function useStoredVideos(scope: VideoScope, q: string, order: VideoOrder, page: 
 function VideoRow({ video }: { video: Video }) {
   const meta = [formatUploadDate(video.upload_date), formatDuration(video.duration), formatBytes(video.size_bytes)]
   return (
-    <li className="relative">
+    <li>
       <Link
         to={videoHref(video.id)}
         className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-3 px-3 py-2 text-sm hover:bg-muted/60 @2xl:grid-cols-[8rem_minmax(0,1fr)_6rem_4.5rem_5rem] @2xl:gap-4"
@@ -83,8 +80,6 @@ function VideoRow({ video }: { video: Video }) {
           </span>
         ))}
       </Link>
-      {/* Over the thumbnail's corner, outside the row link: a link cannot nest in one. */}
-      <VideoYouTubeLink id={video.id} title={video.title} iconOnly className={OVERLAY} />
     </li>
   )
 }
@@ -110,34 +105,26 @@ function VideoRows({ videos, total }: { videos: Video[]; total: number }) {
 
 function ShortTile({ video }: { video: Video }) {
   return (
-    <div className="relative">
-      <Link to={videoHref(video.id)} className="group flex flex-col gap-1.5">
-        {/* The 9:16 frame. A Short without one falls back to the 4:3 frame, cropped. */}
-        <img
-          src={thumbUrl(video.id, "oar")}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const fallback = thumbUrl(video.id, "hq")
-            if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback
-          }}
-          className="aspect-9/16 w-full rounded-lg bg-muted object-cover"
-        />
-        <span className="line-clamp-2 text-sm font-medium group-hover:underline" title={video.title}>
-          {video.title}
-        </span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {formatUploadDate(video.upload_date)} · {formatBytes(video.size_bytes)}
-        </span>
-      </Link>
-      <VideoYouTubeLink
-        id={video.id}
-        title={video.title}
-        iconOnly
-        className={cn(OVERLAY, "top-1 left-1")}
+    <Link to={videoHref(video.id)} className="group flex flex-col gap-1.5">
+      {/* The 9:16 frame. A Short without one falls back to the 4:3 frame, cropped. */}
+      <img
+        src={thumbUrl(video.id, "oar")}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={(e) => {
+          const fallback = thumbUrl(video.id, "hq")
+          if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback
+        }}
+        className="aspect-9/16 w-full rounded-lg bg-muted object-cover"
       />
-    </div>
+      <span className="line-clamp-2 text-sm font-medium group-hover:underline" title={video.title}>
+        {video.title}
+      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {formatUploadDate(video.upload_date)} · {formatBytes(video.size_bytes)}
+      </span>
+    </Link>
   )
 }
 
@@ -192,13 +179,23 @@ export function StoredVideos({
 }
 
 function PlaylistFold({ source, order }: { source: Source; order: VideoOrder }) {
-  const [open, setOpen] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const id = String(source.id)
+  const open = params.getAll(OPEN_KEY).includes(id)
+
+  function toggle() {
+    const next = new URLSearchParams(params)
+    if (open) next.delete(OPEN_KEY, id)
+    else next.append(OPEN_KEY, id)
+    setParams(next, { replace: true })
+  }
+
   return (
     <li>
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-muted/60"
       >
         <ChevronRightIcon
@@ -244,7 +241,7 @@ export function PlaylistFolds({
   if (shown.length === 0)
     return (
       <p className="p-6 text-center text-sm text-muted-foreground">
-        {q ? `No playlist matches "${q}".` : "No playlist is archived. Add one under Downloads."}
+        {q ? `No playlist matches "${q}".` : "No playlist is archived. Add one under Settings."}
       </p>
     )
   return (

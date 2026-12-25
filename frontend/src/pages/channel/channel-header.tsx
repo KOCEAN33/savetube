@@ -23,20 +23,20 @@ export function ChannelHeader({ channel, sources }: { channel: Channel; sources:
   ]
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex max-w-full min-w-0 items-center gap-3">
         <ChannelAvatar name={channel.name} url={channel.avatar_url} className="size-12" />
         <div className="flex min-w-0 flex-col">
           <h2 className="truncate text-lg font-semibold" title={channel.name}>
             {channel.name}
           </h2>
           <a
-            className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:underline"
+            className="flex w-fit max-w-full items-center gap-1 text-xs text-muted-foreground hover:underline"
             href={channelBase(channel.id, sources)}
             target="_blank"
             rel="noreferrer"
           >
-            {channel.handle ?? channel.id}
-            <ExternalLinkIcon className="size-3" />
+            <span className="truncate">{channel.handle ?? channel.id}</span>
+            <ExternalLinkIcon className="size-3 shrink-0" />
           </a>
         </div>
       </div>
@@ -50,7 +50,7 @@ export function ChannelHeader({ channel, sources }: { channel: Channel; sources:
       </dl>
       <div className="flex flex-wrap gap-1">
         {channel.watch_lives && <Badge>recording lives</Badge>}
-        {paused && <Badge variant="secondary">paused</Badge>}
+        {paused && <Badge variant="secondary">not queueing</Badge>}
         {failing > 0 && <Badge variant="destructive">{failing} failing</Badge>}
       </div>
     </div>

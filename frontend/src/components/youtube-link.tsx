@@ -37,19 +37,17 @@ function YouTubeLink({
 export function VideoYouTubeLink({
   id,
   title,
-  iconOnly = false,
   className,
 }: {
   id: string
   title?: string | null
-  iconOnly?: boolean
   className?: string
 }) {
   return (
     <YouTubeLink
       href={youtubeVideoUrl(id)}
       name={title ?? id}
-      iconOnly={iconOnly}
+      iconOnly={false}
       className={className}
     />
   )

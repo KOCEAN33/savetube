@@ -1,24 +1,24 @@
-import { useState } from "react"
 import { useQueries, useQuery } from "@tanstack/react-query"
 import { ArrowDownIcon, ArrowUpIcon, SearchIcon } from "lucide-react"
 import { useParams, useSearchParams } from "react-router"
 
+import { ChannelJobs } from "@/components/channel-jobs"
 import { PlaylistFolds, StoredVideos } from "@/components/channel-videos"
 import { Page } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { useDebounced } from "@/hooks/use-debounced"
+import { useSearchText } from "@/hooks/use-search-text"
 import { api, type Channel, type Source, type VideoOrder, type VideoType } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { formatCount } from "@/lib/format"
 import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { ChannelHeader } from "@/pages/channel/channel-header"
-import { DownloadsTab } from "@/pages/channel/downloads-tab"
+import { SettingsTab } from "@/pages/channel/settings-tab"
 
-const TABS = ["videos", "shorts", "live", "members", "playlists", "downloads"] as const
+const TABS = ["videos", "shorts", "live", "members", "playlists", "downloads", "settings"] as const
 type ChannelTab = (typeof TABS)[number]
 const TAB_LABEL: Record<ChannelTab, string> = {
   videos: "Videos",
@@ -27,6 +27,7 @@ const TAB_LABEL: Record<ChannelTab, string> = {
   members: "Members",
   playlists: "Playlists",
   downloads: "Downloads",
+  settings: "Settings",
 }
 const TAB_TYPE: Partial<Record<ChannelTab, VideoType>> = {
   videos: "videos",
@@ -39,12 +40,7 @@ const isTab = (v: string | null): v is ChannelTab => TABS.includes(v as ChannelT
 // The page parameter of every list on a channel page: a tab's videos, each
 // playlist fold, and the queued and finished jobs.
 const PAGE_PARAM = /^(page|pl\d+|qpage|fpage)$/
-
-function withoutPages(params: URLSearchParams): URLSearchParams {
-  const next = new URLSearchParams(params)
-  for (const key of [...next.keys()]) if (PAGE_PARAM.test(key)) next.delete(key)
-  return next
-}
+const isPageParam = (name: string) => PAGE_PARAM.test(name)
 
 // Complete videos per type by the channel list rule, for the tab counts.
 function useTypeTotals(channelId: string): Partial<Record<VideoType, number>> {
@@ -62,10 +58,10 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
   const [params, setParams] = useSearchParams()
   const param = params.get("tab")
   const tab: ChannelTab = isTab(param) ? param : "videos"
-  const [search, setSearch] = useState<Partial<Record<ChannelTab, string>>>({})
-  const [order, setOrder] = useState<VideoOrder>("newest")
-  const q = search[tab] ?? ""
-  const term = useDebounced(q.trim(), 300)
+  const order: VideoOrder = params.get("order") === "oldest" ? "oldest" : "newest"
+  const { term, inputProps } = useSearchText("q", isPageParam)
+  // The term follows the URL late, and a tab opens without the last one's search.
+  const q = params.has("q") ? term : ""
   const totals = useTypeTotals(channel.id)
   const playlists = sources.filter((s) => s.kind === "playlist")
   const type = TAB_TYPE[tab]
@@ -78,17 +74,21 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
     return undefined
   }
 
+  // The sort is the one choice every list shares, so only it goes along to another tab.
   function selectTab(next: ChannelTab) {
-    const updated = withoutPages(params)
-    if (next === "videos") updated.delete("tab")
-    else updated.set("tab", next)
+    const updated = new URLSearchParams()
+    if (next !== "videos") updated.set("tab", next)
+    if (order === "oldest") updated.set("order", order)
     setParams(updated)
   }
 
-  // A search or sort change starts every list over at its first page.
-  function resetPages() {
-    const updated = withoutPages(params)
-    if (updated.size !== params.size) setParams(updated, { replace: true })
+  // Another order starts every list over at its first page.
+  function toggleOrder() {
+    const updated = new URLSearchParams(params)
+    for (const key of [...updated.keys()]) if (isPageParam(key)) updated.delete(key)
+    if (order === "newest") updated.set("order", "oldest")
+    else updated.delete("order")
+    setParams(updated)
   }
 
   return (
@@ -119,7 +119,7 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {tab !== "downloads" && (
+        {(type || tab === "playlists") && (
           <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
             <div className="relative">
               <SearchIcon className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -128,21 +128,10 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
                 aria-label={`Search ${TAB_LABEL[tab]}`}
                 placeholder={tab === "playlists" ? "Filter playlists" : `Search ${TAB_LABEL[tab]}`}
                 className="w-56 pl-8"
-                value={q}
-                onChange={(e) => {
-                  setSearch({ ...search, [tab]: e.target.value })
-                  resetPages()
-                }}
+                {...inputProps}
               />
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setOrder(order === "newest" ? "oldest" : "newest")
-                resetPages()
-              }}
-            >
+            <Button variant="outline" size="sm" onClick={toggleOrder}>
               {order === "newest" ? <ArrowDownIcon /> : <ArrowUpIcon />}
               {order === "newest" ? "Newest first" : "Oldest first"}
             </Button>
@@ -150,18 +139,22 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
         )}
       </div>
       {tab === "downloads" ? (
-        <DownloadsTab channel={channel} sources={sources} />
+        <div className="overflow-clip rounded-lg border empty:hidden">
+          <ChannelJobs channelId={channel.id} />
+        </div>
+      ) : tab === "settings" ? (
+        <SettingsTab channel={channel} sources={sources} />
       ) : (
         <div className="overflow-clip rounded-lg border empty:hidden">
           {type ? (
             <StoredVideos
               scope={{ listedBy: channel.id, type }}
-              q={term}
+              q={q}
               order={order}
               tiles={type === "shorts"}
             />
           ) : (
-            <PlaylistFolds playlists={playlists} q={term} order={order} />
+            <PlaylistFolds playlists={playlists} q={q} order={order} />
           )}
         </div>
       )}
@@ -195,6 +188,6 @@ export function ChannelPage() {
       </Page>
     )
 
-  // Keyed so the search boxes and the sort start fresh on another channel.
+  // Keyed so no field of one channel's settings shows on another.
   return <ChannelView key={channel.id} channel={channel} sources={own} />
 }

@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CornerDownRightIcon, MoreHorizontalIcon } from "lucide-react"
 
 import { Clock } from "@/components/clock"
+import { DialogLoadNotice } from "@/components/load-notice"
 import { ErrorBox } from "@/components/query-state"
+import { SettingsForm } from "@/components/settings-form"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -33,7 +35,9 @@ import {
   sourceLabel,
   VIDEO_TABS,
 } from "@/lib/channel"
+import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
+import { storeSources } from "@/pages/channel/stored"
 import { useInvalidate } from "@/pages/channel/use-invalidate"
 
 function SourceActions({ source }: { source: Source }) {
@@ -101,7 +105,7 @@ function SourceRow({ source, child = false }: { source: Source; child?: boolean 
             {sourceLabel(source)}
           </a>
           {!source.enabled && <Badge variant="outline">disabled</Badge>}
-          {!source.archiving && <Badge variant="secondary">paused</Badge>}
+          {!source.archiving && <Badge variant="secondary">not queueing</Badge>}
         </div>
         <span className="text-xs text-muted-foreground">
           every {source.poll_interval_minutes} min, last poll{" "}
@@ -135,14 +139,14 @@ function PlaylistPickerDialog({
 }) {
   const invalidate = useInvalidate()
   const [picked, setPicked] = useState<string[]>([])
+  const queryKey = queryKeys.channelPlaylists(base)
   const playlists = useQuery({
-    queryKey: queryKeys.channelPlaylists(base),
+    queryKey,
     queryFn: () => api.channelPlaylists(base),
     enabled: open,
-    // A failed listing already took seconds in yt-dlp. A retry triples the wait, so
-    // only opening the dialog again repeats it.
+    // A failed listing already took seconds in yt-dlp. Quick retries would triple the
+    // wait before the dialog says so, and the refetch interval tries again anyway.
     retry: false,
-    refetchInterval: false,
   })
   const add = useMutation({
     mutationFn: async () => {
@@ -172,10 +176,10 @@ function PlaylistPickerDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {playlists.isPending ? (
+          {loadFailed(playlists) ? (
+            <DialogLoadNotice queryKey={queryKey} label="the playlists" />
+          ) : playlists.data === undefined ? (
             <Skeleton className="h-40 w-full" />
-          ) : playlists.isError ? (
-            <ErrorBox error={playlists.error} />
           ) : playlists.data.length === 0 ? (
             <p className="text-sm text-muted-foreground">The channel has no playlists.</p>
           ) : (
@@ -211,16 +215,93 @@ function PlaylistPickerDialog({
   )
 }
 
+// The interval of a channel's first source, before one holds it.
+const DEFAULT_INTERVAL = 360
+
+const intervalsOf = (sources: Source[]) => [
+  ...new Set(sources.map((s) => s.poll_interval_minutes)),
+]
+
+function IntervalInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <>
+      <Label htmlFor="channel-interval">Poll every (minutes)</Label>
+      <Input
+        id="channel-interval"
+        type="number"
+        min={10}
+        max={10080}
+        required
+        className="w-32"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </>
+  )
+}
+
+// One interval for every top-level source of a channel.
+function IntervalForm({ channelId, top }: { channelId: string; top: Source[] }) {
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidate()
+  const intervals = intervalsOf(top)
+  return (
+    <SettingsForm
+      data={top}
+      // Empty while the sources differ, so any number is a change.
+      toForm={(sources) => {
+        const [first, ...others] = intervalsOf(sources)
+        return { minutes: others.length > 0 ? "" : String(first) }
+      }}
+      toBody={({ minutes }) => ({ poll_interval_minutes: Number(minutes) })}
+      load={async () =>
+        (await api.sources()).filter((s) => s.channel_id === channelId && s.parent_id === null)
+      }
+      save={async (body) => {
+        const saved: Source[] = []
+        try {
+          for (const s of top) saved.push(await mutations.updateSource(s.id, body))
+        } catch (e) {
+          // The sources before the failed one hold the new interval.
+          invalidate()
+          throw e
+        }
+        return saved
+      }}
+      store={(saved) => {
+        storeSources(queryClient, saved)
+        // A `playlists` parent copied the interval to its children.
+        invalidate()
+      }}
+      queryKey={queryKeys.sources()}
+    >
+      {({ minutes }, change) => (
+        <div className="flex flex-col gap-2 px-4 pb-2">
+          <IntervalInput value={minutes} onChange={(value) => change({ minutes: value })} />
+          <p className="text-xs text-muted-foreground">
+            {intervals.length > 1
+              ? `The sources differ now (${intervals.join(", ")} min). Saving sets every one.`
+              : "Applies to every source of the channel."}
+          </p>
+        </div>
+      )}
+    </SettingsForm>
+  )
+}
+
 export function ArchiveSection({ channel, sources }: { channel: Channel; sources: Source[] }) {
   const invalidate = useInvalidate()
   const base = channelBase(channel.id, sources)
   const top = sources.filter((s) => s.parent_id === null)
   const paused = top.length > 0 && top.every((s) => !s.archiving)
-  const intervals = [...new Set(top.map((s) => s.poll_interval_minutes))]
-  const [interval, setPollInterval] = useState(intervals[0] ?? 360)
+  // Before the first source the field holds the choice for it. After that a new source
+  // follows the stored value.
+  const [firstInterval, setFirstInterval] = useState(String(DEFAULT_INTERVAL))
+  const interval =
+    top.length === 0 ? Number(firstInterval) || DEFAULT_INTERVAL : top[0].poll_interval_minutes
   const [picking, setPicking] = useState(false)
-  const tabSource = (tab: string) =>
-    top.find((s) => s.kind === "tab" && s.url.endsWith(`/${tab}`))
+  const tabSources = top.filter((s) => s.kind === "tab")
+  const tabSource = (tab: string) => tabSources.find((s) => s.url.endsWith(`/${tab}`))
   const parent = top.find((s) => s.kind === "playlists")
   const picks = top.filter((s) => s.kind === "playlist")
   const children = parent ? sources.filter((s) => s.parent_id === parent.id) : []
@@ -243,9 +324,9 @@ export function ArchiveSection({ channel, sources }: { channel: Channel; sources
     onSettled: invalidate,
   })
   const setAll = useMutation({
-    // A `playlists` parent copies these to its children.
-    mutationFn: async (body: { archiving?: boolean; poll_interval_minutes?: number }) => {
-      for (const s of top) await mutations.updateSource(s.id, body)
+    // A `playlists` parent copies the flag to its children.
+    mutationFn: async (archiving: boolean) => {
+      for (const s of top) await mutations.updateSource(s.id, { archiving })
     },
     onSettled: invalidate,
   })
@@ -274,30 +355,25 @@ export function ArchiveSection({ channel, sources }: { channel: Channel; sources
       })
   }
 
-  function saveInterval(e: FormEvent) {
-    e.preventDefault()
-    setAll.mutate({ poll_interval_minutes: interval })
-  }
-
   return (
     <div className="flex flex-col gap-6 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
         <div className="flex flex-col gap-0.5">
           <span className="text-sm font-medium">
-            {paused ? "Downloads are paused" : "Downloads are on"}
+            {paused ? "New videos are not queued" : "New videos are queued"}
           </span>
           <span className="text-xs text-muted-foreground">
             {paused
-              ? "Polls still list the channel and record what it holds. Nothing downloads."
-              : "New videos that pass the words download after each poll."}
+              ? "Polls still list the channel. Videos already queued still download."
+              : "Each poll queues the new videos that pass the words."}
           </span>
         </div>
         <Button
           variant={paused ? "default" : "outline"}
           disabled={busy || top.length === 0}
-          onClick={() => setAll.mutate({ archiving: paused })}
+          onClick={() => setAll.mutate(paused)}
         >
-          {paused ? "Resume downloads" : "Pause downloads"}
+          {paused ? "Queue new videos" : "Stop queueing new videos"}
         </Button>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -334,29 +410,17 @@ export function ArchiveSection({ channel, sources }: { channel: Channel; sources
               </p>
             )}
           </fieldset>
-          <form onSubmit={saveInterval} className="flex flex-col gap-2">
-            <Label htmlFor="channel-interval">Poll every (minutes)</Label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="channel-interval"
-                type="number"
-                min={10}
-                max={10080}
-                required
-                className="w-32"
-                value={interval}
-                onChange={(e) => setPollInterval(Number(e.target.value))}
-              />
-              <Button type="submit" variant="outline" disabled={busy}>
-                Save
-              </Button>
+          {top.length > 0 ? (
+            // Out over the section's padding, which the save bar brings itself.
+            <div className="-mx-4">
+              <IntervalForm channelId={channel.id} top={top} />
             </div>
-            <p className="text-xs text-muted-foreground">
-              {intervals.length > 1
-                ? `The sources differ now (${intervals.join(", ")} min). Saving sets every one.`
-                : "Applies to every source of the channel."}
-            </p>
-          </form>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <IntervalInput value={firstInterval} onChange={setFirstInterval} />
+              <p className="text-xs text-muted-foreground">Applies to the first source you add.</p>
+            </div>
+          )}
         </div>
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">Playlists</legend>
@@ -429,16 +493,16 @@ export function ArchiveSection({ channel, sources }: { channel: Channel; sources
           </div>
         </fieldset>
       </div>
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium">Tab sources</span>
-        <ul className="flex flex-col divide-y rounded-md border">
-          {top
-            .filter((s) => s.kind === "tab")
-            .map((s) => (
+      {tabSources.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Tab sources</span>
+          <ul className="flex flex-col divide-y rounded-md border">
+            {tabSources.map((s) => (
               <SourceRow key={s.id} source={s} />
             ))}
-        </ul>
-      </div>
+          </ul>
+        </div>
+      )}
       {error && <ErrorBox error={error} />}
       <PlaylistPickerDialog
         base={base}

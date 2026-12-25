@@ -51,7 +51,6 @@ export type TitleWords = Schemas["WordsIn-Output"]
 export type TitlePreview = Schemas["Preview"]
 export type TitleKept = Schemas["TitleKept"]
 export type ChannelScan = Schemas["ChannelScan"]
-export type ChannelSettings = Pick<Channel, "date_after" | "format" | "watch_lives">
 export type ChannelIn = Schemas["ChannelIn"]
 export type ChannelPatch = Schemas["ChannelPatch"]
 

@@ -1,10 +1,10 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link } from "react-router"
+import { Link, useSearchParams } from "react-router"
 
 import { ErrorBox } from "@/components/query-state"
+import { SettingsForm } from "@/components/settings-form"
 import { TitlePreview, WordListEditor, WordSuggestions } from "@/components/source-words"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import {
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { UnmountedByContext } from "@/hooks/use-unsaved-changes"
 import { api, mutations, type Channel, type Source, type TitleWords } from "@/lib/api"
 import {
   KEEP_ALL_HINT,
@@ -27,7 +28,7 @@ import {
 } from "@/lib/channel"
 import { queryKeys } from "@/lib/query-keys"
 import { EXCLUDE_HINT, INCLUDE_HINT, addWord, type WordList } from "@/lib/words"
-import { useInvalidate } from "@/pages/channel/use-invalidate"
+import { storeChannel, storeSources } from "@/pages/channel/stored"
 
 type WordTarget = "channel" | "global"
 
@@ -39,52 +40,56 @@ const WORD_FLAGS = [
   { key: "keep_all", label: KEEP_ALL_LABEL, hint: KEEP_ALL_HINT },
 ] as const
 
+// The source whose own words and preview show. Another one unmounts their form.
+const SOURCE_PARAM = "source"
+const UNMOUNTED_BY = ["tab", SOURCE_PARAM]
+
+async function loadSource(id: number): Promise<Source> {
+  const source = (await api.sources()).find((s) => s.id === id)
+  if (!source) throw new Error("This source is no longer stored.")
+  return source
+}
+
 function SourcePreview({ source }: { source: Source }) {
-  const invalidate = useInvalidate()
-  const [words, setWords] = useState<TitleWords>({
-    include_words: source.include_words,
-    exclude_words: source.exclude_words,
-  })
-  const save = useMutation({
-    mutationFn: () => mutations.updateSource(source.id, words),
-    onSuccess: invalidate,
-  })
+  const queryClient = useQueryClient()
   const own = source.include_words.length + source.exclude_words.length > 0
   return (
-    <div className="flex flex-col gap-4">
-      <details className="rounded-md border p-3" open={own}>
-        <summary className="cursor-pointer text-sm font-medium">
-          Words for {sourceLabel(source)} only
-        </summary>
-        <div className="mt-3 flex flex-col gap-4">
-          <WordListEditor
-            id="source-include"
-            label="Include words"
-            hint={INCLUDE_HINT}
-            words={words.include_words}
-            onChange={(include_words) => setWords({ ...words, include_words })}
-          />
-          <WordListEditor
-            id="source-exclude"
-            label="Exclude words"
-            hint={EXCLUDE_HINT}
-            words={words.exclude_words}
-            onChange={(exclude_words) => setWords({ ...words, exclude_words })}
-          />
-          {save.isError && <ErrorBox error={save.error} />}
-          <Button
-            type="button"
-            variant="outline"
-            className="w-fit"
-            disabled={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            Save these words
-          </Button>
+    <SettingsForm
+      data={source}
+      toForm={({ include_words, exclude_words }) => ({ include_words, exclude_words })}
+      toBody={(words) => words}
+      load={() => loadSource(source.id)}
+      save={(words) => mutations.updateSource(source.id, words)}
+      store={(saved) => storeSources(queryClient, [saved])}
+      queryKey={queryKeys.sources()}
+    >
+      {(words, change) => (
+        <div className="flex flex-col gap-4 px-4 pb-2">
+          <details className="rounded-md border p-3" open={own}>
+            <summary className="cursor-pointer text-sm font-medium">
+              Words for {sourceLabel(source)} only
+            </summary>
+            <div className="mt-3 flex flex-col gap-4">
+              <WordListEditor
+                id="source-include"
+                label="Include words"
+                hint={INCLUDE_HINT}
+                words={words.include_words}
+                onChange={(include_words) => change({ include_words })}
+              />
+              <WordListEditor
+                id="source-exclude"
+                label="Exclude words"
+                hint={EXCLUDE_HINT}
+                words={words.exclude_words}
+                onChange={(exclude_words) => change({ exclude_words })}
+              />
+            </div>
+          </details>
+          <TitlePreview sourceId={source.id} words={words} />
         </div>
-      </details>
-      <TitlePreview sourceId={source.id} words={words} />
-    </div>
+      )}
+    </SettingsForm>
   )
 }
 
@@ -93,16 +98,15 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
   const globalWords = useQuery({ queryKey: queryKeys.words(), queryFn: api.globalWords })
   const [target, setTarget] = useState<WordTarget>("channel")
   const previewable = sources.filter((s) => s.kind !== "playlists")
-  const [previewId, setPreviewId] = useState<number | null>(previewable[0]?.id ?? null)
-  const previewed = previewable.find((s) => s.id === previewId) ?? previewable[0]
+  const [params, setParams] = useSearchParams()
+  const previewed =
+    previewable.find((s) => String(s.id) === params.get(SOURCE_PARAM)) ?? previewable[0]
   // Channel words, word flags and global lists save on every change: the preview merges
   // their stored state.
   const saveChannel = useMutation({
     mutationFn: (body: ChannelWords) => mutations.updateChannel(channel.id, body),
     onSuccess: (updated) => {
-      queryClient.setQueryData<Channel[]>(queryKeys.channels(), (cur) =>
-        cur?.map((c) => (c.id === updated.id ? updated : c)),
-      )
+      storeChannel(queryClient, updated)
       queryClient.invalidateQueries({ queryKey: queryKeys.titlePreviews() })
     },
   })
@@ -133,6 +137,12 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
     }
   }
 
+  function preview(sourceId: string) {
+    const next = new URLSearchParams(params)
+    next.set(SOURCE_PARAM, sourceId)
+    setParams(next, { replace: true })
+  }
+
   function addSuggestion(word: string, list: WordList) {
     if (target === "channel") {
       saveChannel.mutate({ ...channelWords, [list]: addWord(channelWords[list], word) })
@@ -142,7 +152,7 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
   }
 
   return (
-    <div className="grid gap-6 p-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div className="grid grid-cols-1 gap-6 p-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex flex-col gap-5">
         <WordListEditor
           id="channel-include"
@@ -177,7 +187,7 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
         ))}
         {saveChannel.isError && <ErrorBox error={saveChannel.error} />}
         {saveGlobal.isError && <ErrorBox error={saveGlobal.error} />}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs wrap-anywhere text-muted-foreground">
           {globalWords.data &&
             `Global words also apply: include ${globalWords.data.include_words.join(", ") || "none"}, exclude ${globalWords.data.exclude_words.join(", ") || "none"}. `}
           <Link className="underline" to="/settings">
@@ -213,9 +223,9 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
               </Label>
               <Select
                 value={String(previewed.id)}
-                onValueChange={(v) => setPreviewId(Number(v))}
+                onValueChange={preview}
               >
-                <SelectTrigger id="preview-source" size="sm" className="w-64">
+                <SelectTrigger id="preview-source" size="sm" className="w-64 min-w-0 shrink">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -227,7 +237,11 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
                 </SelectContent>
               </Select>
             </div>
-            <SourcePreview key={previewed.id} source={previewed} />
+            <UnmountedByContext value={UNMOUNTED_BY}>
+              <div className="-mx-4">
+                <SourcePreview key={previewed.id} source={previewed} />
+              </div>
+            </UnmountedByContext>
           </>
         ) : (
           <p className="text-xs text-muted-foreground">No source to preview yet.</p>

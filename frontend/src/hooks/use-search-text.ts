@@ -6,7 +6,10 @@ import { useDebounced } from "@/hooks/use-debounced"
 // A search box whose text lives in the URL under `key`, so back and reload restore it.
 // `term` is what to query for: it follows the text once the typing pauses. `inputProps`
 // go on the Input. A new text drops the page parameters that `isPageKey` names.
-export function useSearchText(key = "q", isPageKey = (name: string) => name === "page") {
+export function useSearchText(
+  key = "q",
+  isPageKey: (name: string) => boolean = (name) => name === "page",
+) {
   const [params, setParams] = useSearchParams()
   const { key: visit } = useLocation()
   const action = useNavigationType()

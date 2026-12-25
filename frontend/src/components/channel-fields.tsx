@@ -62,7 +62,7 @@ export function QualityField({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs wrap-anywhere text-muted-foreground">
         yt-dlp format <code className="font-mono">{format || "-"}</code>. YouTube never serves the
         uploader's source file.
       </p>
