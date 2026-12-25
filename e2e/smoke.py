@@ -1648,7 +1648,7 @@ def check_add_channel(page: Page) -> str:
 
 
 def check_stacked_rows(page: Page) -> str:
-    """A phone shows the Encode lists as rows, a failed one with its details behind a button."""
+    """The Encode lists open a failed row by keyboard, and it stays open when the layout swaps."""
     patch_api(
         page,
         "/api/encode",
@@ -1680,11 +1680,11 @@ def check_stacked_rows(page: Page) -> str:
     finished = page.get_by_role("table", name="Finished")
     expect(finished.get_by_role("button", name="Requeue")).to_be_visible()
     details = finished.locator("button[aria-expanded]")
-    for expanded, shown in [("false", 0), ("true", 1), ("false", 0)]:
+    for expanded, shown in [("true", 1), ("false", 0), ("true", 1)]:
         expect(details).to_have_attribute("aria-expanded", expanded)
         expect(finished.get_by_text(ENCODE_JOB["log_tail"])).to_have_count(shown)
         details.press("Enter")
-    return "rows on a phone, tables on a desktop, both open by keyboard"
+    return "rows and tables open by keyboard, an open row survives the swap"
 
 
 def check_job_rows(page: Page) -> str:
@@ -1833,7 +1833,14 @@ def check_next_events(page: Page) -> str:
 def check_table_width(page: Page) -> str:
     """No width beside the sidebar hides a job list's state or actions."""
     channel = f"/channels/{MANIFEST['channel_id']}?tab=downloads"
-    lists = {"/downloads": "Finished", channel: "Finished", "/live": "Streams"}
+    lists = {
+        "/downloads": "Finished",
+        channel: "Finished",
+        "/live": "Streams",
+        "/encode": "Finished",
+    }
+    # The seed holds no encode job.
+    patch_api(page, "/api/encode", encode_pages)
     widths = [768, 900, 1023, 1024, 1100, 1279, 1280]
     sidebar = page.locator("[data-slot=sidebar][data-state]")
     for path, name in lists.items():
