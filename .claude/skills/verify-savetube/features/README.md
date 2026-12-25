@@ -40,7 +40,8 @@ The map holds user paths, stable handles, required state, commands, and observab
 - [Live](./live.md): the scheduled streams, the record jobs, and the dismissal of a missed recording.
 - [Videos](./videos.md): the video list, its channel and codec filters, and opening a video from a row.
 - [Video page](./video.md): playback of a stored video and the format watch card with its replace pick.
-- [Settings](./settings.md): the download limits form.
+- [Settings](./settings.md): the download limits form, its save bar, and the question before leaving with unsaved changes.
+- [Encode](./encode.md): the re-encoding switch and settings, the two job lists, and a failed row's details.
 - [Shell](./shell.md): the header, the sidebar, tab titles, failed loads, paging, and the stacked rows of a phone.
 
-Pages with no recipe: Channel (`/channels/<id>`), Encode (`/encode`). `e2e/smoke.py` checks that each renders.
+Pages with no recipe: Channel (`/channels/<id>`). `e2e/smoke.py` checks that it renders.

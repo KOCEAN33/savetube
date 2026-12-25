@@ -1,11 +1,14 @@
 # Settings
 
-The Settings page holds the global title words, the default subtitle language, and the download limits. This file maps the download limits form: a user changes a limit and saves it.
+The Settings page holds the global title words, the default subtitle language, the download limits, and the membership results. A user changes a value, sees a save bar with the number of unsaved changes, and saves or discards them. Leaving with unsaved changes asks first.
 
 ## Sub-features
 
 - `settings-limits-read` shows the stored limits in the form.
-- `settings-limits-save` stores a changed limit.
+- `settings-bar` shows the save bar only while a value differs from the stored one, and counts the changes.
+- `settings-limits-save` stores a changed limit, and says so until the next edit.
+- `settings-leave` asks before a link, back, a reload, or a closed tab drops unsaved changes.
+- `settings-save-failed` keeps the values and shows the error at the bar.
 
 ## How to get to it (user POV)
 
@@ -16,18 +19,23 @@ The Settings page holds the global title words, the default subtitle language, a
 
 Preconditions:
 
-- A fresh seed: max concurrent downloads is 2.
+- A fresh seed: downloads at once is 2.
 - A browser session is open: `pw open "$base/" --browser=chrome`.
 
 - **Sidebar entry.** Choose `Settings`. Run `pw click "role=link[name='Settings']"`. The page URL ends in `/settings`.
-- **Baseline.** Run `pw snapshot "form:has(#dl-concurrent)" --filename=settings/1-before.yml`. `Max concurrent downloads` reads `2`, `Rate limit (MB/s)` reads `5`, and the daily limit reads `20`.
-- **Change.** Type 3 into `Max concurrent downloads`. Run `pw fill "#dl-concurrent" "3"`.
-- **Save.** Choose `Save` in that form. Run `pw click "form:has(#dl-concurrent) >> button[type=submit]"`, then `pw requests --filter="/api/download-settings" > "$RUN/evidence/settings/2-put-request.txt"`. The file holds a `[PUT]` line with `[200]`.
-- **Second view.** Load the page again. Run `pw reload` and `pw snapshot "form:has(#dl-concurrent)" --filename=settings/3-after.yml`. `Max concurrent downloads` reads `3`.
+- **Baseline.** Run `pw snapshot "form:has(#dl-concurrent)" --filename=settings/1-before.yml`. `Downloads at once` reads `2`, `Speed per download` reads `5`, `Downloads per day` reads `20`, and the form has no `Save` button.
+- **Change.** Type 3 into `Downloads at once`. Run `pw fill "#dl-concurrent" "3"` and `pw snapshot "[data-slot=save-bar]"`. The bar reads `1 unsaved change` and holds `Discard` and `Save`.
+- **Change back.** Run `pw fill "#dl-concurrent" "2"`. The page holds no `[data-slot=save-bar]`. Type 3 again.
+- **Leave.** Choose `Downloads` in the sidebar. Run `pw click "role=link[name='Downloads']"`. A dialog `Leave without saving?` opens. Run `pw click "role=button[name='Keep editing']"`. The page URL ends in `/settings`, and `Downloads at once` reads `3`.
+- **Save.** Choose `Save`. Run `pw click "form:has(#dl-concurrent) >> button[type=submit]"`, then `pw requests --filter="/api/download-settings" > "$RUN/evidence/settings/2-put-request.txt"`. The file holds a `[PUT]` line with `[200]`, and the bar reads `Saved.`
+- **Second view.** Load the page again. Run `pw reload` and `pw snapshot "form:has(#dl-concurrent)" --filename=settings/3-after.yml`. No dialog opens, and `Downloads at once` reads `3`.
 - **Stored value.** Run `curl -fsS "$base/api/download-settings" > "$RUN/evidence/settings/4-stored.json"`. The file holds `"max_concurrent":3`.
 - **Proof.** Run `pw screenshot --full-page --filename=settings/5-after.png`.
 
 ## Gotchas
 
-- The page has two `Save` buttons, one for the title words and one for the limits. Scope the click to the form that holds `#dl-concurrent`.
-- Title words, the subtitle language, the window, and the cookie profile have no recipe.
+- The title words and the limits are two forms, each with its own save bar. Scope a click to the form that holds `#dl-concurrent`.
+- A reload or a closed tab with unsaved changes opens the browser's own dialog, which holds the next `pw` command until `pw dialog-accept` or `pw dialog-dismiss`.
+- A word typed into `Include words` or `Exclude words` counts as a change only after `Add`.
+- The subtitle language saves at once, in the browser, and has no save bar.
+- `make e2e-smoke` checks `settings-leave` on each way out, and `settings-save-failed` with a failing API. Title words, the window, and the cookie profile have no recipe.
