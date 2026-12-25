@@ -350,6 +350,14 @@ def seed(session: Session, archive_root: Path) -> dict:
             state=VideoState.FAILED,
         ),
         video(
+            "e2eProc0001",
+            MAIN,
+            VideoType.LIVES,
+            "Processing stream",
+            date(2026, 10, 14),
+            state=VideoState.FAILED,
+        ),
+        video(
             "e2eMiss0001",
             MAIN,
             VideoType.LIVES,
@@ -392,7 +400,12 @@ def seed(session: Session, archive_root: Path) -> dict:
             if v.id not in {"e2eDrop0001", "e2eMiss0001"}:
                 session.add(
                     ListingEntry(
-                        source_id=source.id, video_id=v.id, channel_id=MAIN, title=v.title
+                        source_id=source.id,
+                        video_id=v.id,
+                        channel_id=MAIN,
+                        title=v.title,
+                        # YouTube still processes it, so polls wait.
+                        live_status="post_live" if v.id == "e2eProc0001" else None,
                     )
                 )
     session.add(VideoSource(video_id="e2eVideo002", source_id=playlist.id))
@@ -425,6 +438,7 @@ def seed(session: Session, archive_root: Path) -> dict:
             failed("e2eDrop0001", "ERROR: [youtube] e2eDrop0001: Postprocessing failed", 6),
             failed("e2eMembr002", members_only.format("e2eMembr002"), 5),
             failed("e2eMembr003", members_only.format("e2eMembr003"), 4),
+            failed("e2eProc0001", "ERROR: [youtube] e2eProc0001: This live event has ended", 3),
             # A replace the user picked. Nothing repeats it.
             failed(
                 "e2eShort001", "The downloaded file is empty", 7, JobKind.REPLACE,
