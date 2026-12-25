@@ -14,13 +14,14 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { useDismiss } from "@/hooks/use-dismiss"
-import { api, type AttentionItem, type AttentionKind } from "@/lib/api"
+import { api, type AttentionCause, type AttentionEntry } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { queryKeys } from "@/lib/query-keys"
 
 const SHOWN = 10
 
-const KIND_LABEL: Record<AttentionKind, string> = {
+const CAUSE_LABEL: Record<AttentionCause, string> = {
+  needs_member: "no member cookie",
   archive_failed: "download failed",
   record_failed: "recording failed",
   replace_failed: "replace failed",
@@ -30,51 +31,66 @@ const KIND_LABEL: Record<AttentionKind, string> = {
   cookie_signed_out: "cookie signed out",
 }
 
-function target(item: AttentionItem): string {
+const LIST_PAGE: Partial<Record<AttentionCause, string>> = {
+  needs_member: "/settings",
+  record_failed: "/live",
+  encode_failed: "/encode",
+}
+
+function target({ cause, items }: AttentionEntry): string {
+  const [item] = items
+  if (items.length > 1) return LIST_PAGE[cause] ?? "/downloads"
   if (item.video_id) return `/videos/${encodeURIComponent(item.video_id)}`
   if (item.channel_id) return `/channels/${encodeURIComponent(item.channel_id)}`
   return "/settings"
 }
 
+function dismissals({ items }: AttentionEntry) {
+  return items.map(({ kind, key }) => ({ kind, key }))
+}
+
 function AttentionLine({
-  item,
+  entry,
   onDismiss,
   dismissing,
 }: {
-  item: AttentionItem
+  entry: AttentionEntry
   onDismiss: () => void
   dismissing: boolean
 }) {
+  const { cause, detail, items } = entry
+  const title = items.length === 1 ? items[0].title : `${items.length} videos`
+  const channelName = items.length === 1 ? items[0].channel_name : null
   return (
     <li className="flex min-h-11 min-w-0 items-center gap-2 px-3 py-1 text-sm">
-      <Badge variant={item.kind === "held" ? "outline" : "destructive"} className="shrink-0">
-        {KIND_LABEL[item.kind]}
+      <Badge variant={cause === "held" ? "outline" : "destructive"} className="shrink-0">
+        {CAUSE_LABEL[cause]}
       </Badge>
-      <Link className="min-w-0 truncate font-medium hover:underline" title={item.title} to={target(item)}>
-        {item.title}
+      <Link className="min-w-0 truncate font-medium hover:underline" title={title} to={target(entry)}>
+        {title}
       </Link>
-      {item.channel_name && (
-        <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground" title={item.channel_name}>
-          {item.channel_name}
+      {channelName && (
+        <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground" title={channelName}>
+          {channelName}
         </span>
       )}
-      {item.detail && (
+      {detail && (
         <span
           className="min-w-0 truncate text-xs text-muted-foreground"
-          title={item.log_tail ?? item.detail}
+          title={entry.log_tail ?? detail}
         >
-          {item.detail}
+          {detail}
         </span>
       )}
       <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-        <Clock iso={item.at} />
+        <Clock iso={entry.at} />
       </span>
-      {item.dismissable && (
+      {entry.dismissable && (
         <Button
           variant="ghost"
           size="sm"
           className="shrink-0"
-          aria-label={`Dismiss ${KIND_LABEL[item.kind]}: ${item.title}`}
+          aria-label={`Dismiss ${CAUSE_LABEL[cause]}: ${title}`}
           disabled={dismissing}
           onClick={onDismiss}
         >
@@ -89,14 +105,14 @@ function AttentionLine({
 // replaces checking every page.
 export function AttentionCard() {
   const [all, setAll] = useState(false)
-  const items = useQuery({
+  const entries = useQuery({
     queryKey: queryKeys.attention(),
     queryFn: api.attention,
     refetchInterval: IDLE_REFETCH_MS,
   })
   const dismiss = useDismiss()
 
-  const rows = items.data ?? []
+  const rows = entries.data ?? []
   if (rows.length === 0) return null
   const dismissable = rows.filter((i) => i.dismissable)
   const shown = all ? rows : rows.slice(0, SHOWN)
@@ -114,7 +130,7 @@ export function AttentionCard() {
               variant="outline"
               size="sm"
               disabled={dismiss.isPending}
-              onClick={() => dismiss.mutate(dismissable.map(({ kind, key }) => ({ kind, key })))}
+              onClick={() => dismiss.mutate(dismissable.flatMap(dismissals))}
             >
               Dismiss all
             </Button>
@@ -126,10 +142,10 @@ export function AttentionCard() {
         <ul className="flex flex-col divide-y">
           {shown.map((i) => (
             <AttentionLine
-              key={`${i.kind}:${i.key}`}
-              item={i}
+              key={`${i.items[0].kind}:${i.items[0].key}`}
+              entry={i}
               dismissing={dismiss.isPending}
-              onDismiss={() => dismiss.mutate([{ kind: i.kind, key: i.key }])}
+              onDismiss={() => dismiss.mutate(dismissals(i))}
             />
           ))}
         </ul>

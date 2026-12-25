@@ -29,7 +29,15 @@ def _job(settings, job_id, kind, state, video, finished, **extra):
 
 
 def _listed(api):
-    return [(i["kind"], i["key"]) for i in api.get("/api/attention").json()]
+    return [(i["kind"], i["key"]) for e in api.get("/api/attention").json() for i in e["items"]]
+
+
+def _entries(api):
+    """Each entry's cause, detail and item keys."""
+    return [
+        (e["cause"], e["detail"], [i["key"] for i in e["items"]])
+        for e in api.get("/api/attention").json()
+    ]
 
 
 def test_an_unresolved_archive_failure_is_listed_and_a_fixed_one_is_not(settings):
@@ -50,7 +58,9 @@ def test_a_missed_recording_is_listed_until_its_vod_is_stored(settings):
     with _api(settings) as api:
         body = api.get("/api/attention").json()
 
-    assert [(i["kind"], i["key"], i["detail"]) for i in body] == [("record_failed", "1", "dvr off")]
+    assert [(e["cause"], e["items"][0]["key"], e["detail"]) for e in body] == [
+        ("record_failed", "1", "dvr off")
+    ]
 
 
 def test_only_a_video_whose_latest_replace_failed_is_listed(settings):
@@ -87,7 +97,7 @@ def test_only_a_video_whose_latest_encode_failed_is_listed(settings):
     with _api(settings) as api:
         body = api.get("/api/attention").json()
 
-    assert [(i["kind"], i["key"], i["detail"]) for i in body] == [
+    assert [(e["cause"], e["items"][0]["key"], e["detail"]) for e in body] == [
         ("encode_failed", "1", "ffmpeg exited 1")
     ]
 
@@ -107,9 +117,10 @@ def test_a_failing_source_with_a_channel_is_listed(settings):
     with _api(settings) as api:
         body = api.get("/api/attention").json()
 
-    assert [(i["kind"], i["key"], i["channel_id"], i["dismissable"]) for i in body] == [
-        ("source_failing", "1", "UC1", False)
-    ]
+    [entry] = body
+    [item] = entry["items"]
+    assert (entry["cause"], entry["dismissable"]) == ("source_failing", False)
+    assert (item["key"], item["channel_id"]) == ("1", "UC1")
 
 
 def test_a_cookie_profile_whose_account_read_failed_is_listed(settings):
@@ -123,13 +134,118 @@ def test_a_cookie_profile_whose_account_read_failed_is_listed(settings):
         assert _listed(api) == [("cookie_signed_out", "out")]
 
 
-def test_items_list_newest_first(settings):
-    _videos(settings, "failed", "failed")
-    _job(settings, 1, "archive", "failed", "v1", "2026-11-01T00:00:00Z")
-    _job(settings, 2, "archive", "failed", "v2", "2026-11-03T00:00:00Z")
+def test_entries_and_their_items_list_newest_first(settings):
+    _videos(settings, "failed", "failed", "failed")
+    _job(settings, 1, "archive", "failed", "v1", "2026-11-01T00:00:00Z", log_tail="ERROR: x")
+    _job(settings, 2, "archive", "failed", "v2", "2026-11-02T00:00:00Z", log_tail="ERROR: y")
+    _job(settings, 3, "archive", "failed", "v3", "2026-11-03T00:00:00Z", log_tail="ERROR: x")
 
     with _api(settings) as api:
-        assert _listed(api) == [("archive_failed", "2"), ("archive_failed", "1")]
+        assert _entries(api) == [
+            ("archive_failed", "x", ["3", "1"]),
+            ("archive_failed", "y", ["2"]),
+        ]
+
+
+JOIN = "ERROR: [youtube] v: Join this channel to get access to members-only content like this"
+
+
+def _members_only(settings, *numbers):
+    """A failed archive of a members-only video of its own channel per number."""
+    for n in numbers:
+        _sql(
+            settings,
+            f"INSERT INTO channel (id, name, dir_name) VALUES ('UCm{n}', 'M{n}', 'M{n}')",
+            "INSERT INTO video (id, channel_id, type, title, state) VALUES"
+            f" ('m{n}', 'UCm{n}', 'members', 'members {n}', 'failed')",
+        )
+        _job(settings, n, "archive", "failed", f"m{n}", f"2026-11-0{n}T00:00:00Z", log_tail=JOIN)
+
+
+def test_members_only_failures_without_a_member_cookie_are_one_entry(settings):
+    _members_only(settings, 1, 2, 3, 4)
+
+    with _api(settings) as api:
+        [entry] = api.get("/api/attention").json()
+
+    assert (entry["cause"], entry["detail"], entry["dismissable"]) == ("needs_member", None, True)
+    assert [(i["kind"], i["key"], i["title"], i["channel_name"]) for i in entry["items"]] == [
+        ("archive_failed", "4", "members 4", "M4"),
+        ("archive_failed", "3", "members 3", "M3"),
+        ("archive_failed", "2", "members 2", "M2"),
+        ("archive_failed", "1", "members 1", "M1"),
+    ]
+
+
+def test_dismissing_an_entry_covers_its_failures_and_not_a_later_one(settings):
+    _members_only(settings, 1, 2)
+
+    with _api(settings) as api:
+        [entry] = api.get("/api/attention").json()
+        items = [{"kind": i["kind"], "key": i["key"]} for i in entry["items"]]
+        r = api.post("/api/attention/dismiss", json={"items": items})
+        after = _entries(api)
+        unresolved = api.get("/api/jobs", params={"unresolved": True}).json()
+        _members_only(settings, 3)
+        later = _entries(api)
+
+    assert r.status_code == 204
+    assert (after, unresolved) == ([], [])
+    assert later == [("needs_member", None, ["3"])]
+
+
+def test_a_failure_a_poll_retries_stays_on_downloads_where_it_is_dismissable(settings):
+    _videos(settings, "failed", "failed", "failed")
+    _sql(
+        settings,
+        "INSERT INTO source (id, url, kind, channel_id, enabled, archiving, poll_interval_minutes)"
+        " VALUES (1, 'https://a/1', 'tab', 'UC1', true, true, 60)",
+        "INSERT INTO video_source (video_id, source_id) VALUES ('v1', 1), ('v2', 1)",
+        "INSERT INTO listing_entry (source_id, video_id, channel_id, title) VALUES"
+        " (1, 'v1', 'UC1', 't1'), (1, 'v2', 'UC1', 't2')",
+        # v2 failed three times just now, so polls wait a week. No source lists v3.
+        "INSERT INTO job (id, kind, state, video_id, attempts, finished_at) VALUES"
+        " (1, 'archive', 'failed', 'v1', 1, now()), (2, 'archive', 'failed', 'v2', 1, now()),"
+        " (3, 'archive', 'failed', 'v2', 1, now()), (4, 'archive', 'failed', 'v2', 1, now()),"
+        " (5, 'archive', 'failed', 'v3', 1, now())",
+    )
+
+    with _api(settings) as api:
+        home = _listed(api)
+        jobs = {j["id"]: j for j in api.get("/api/jobs").json()}
+
+    assert home == [("archive_failed", "5")]
+    assert [(jobs[i]["next"]["event"], jobs[i]["dismissable"]) for i in (1, 4)] == [
+        ("next_poll", True),
+        ("later", True),
+    ]
+
+
+def test_an_interrupted_run_that_resumes_is_not_listed(settings):
+    _videos(settings, "pending")
+    _sql(
+        settings,
+        "INSERT INTO job (id, kind, state, video_id, attempts, finished_at) VALUES"
+        " (1, 'archive', 'queued', 'v1', 0, NULL), (2, 'archive', 'interrupted', 'v1', 1, now())",
+    )
+
+    with _api(settings) as api:
+        assert _listed(api) == []
+
+
+def test_a_source_whose_poll_lost_the_connection_or_met_a_block_is_not_listed(settings):
+    _videos(settings)
+    _sql(
+        settings,
+        "INSERT INTO source (id, url, kind, channel_id, enabled, poll_interval_minutes,"
+        " last_error) VALUES"
+        " (1, 'https://a/1', 'tab', 'UC1', true, 60, 'DownloadError: The read timed out'),"
+        " (2, 'https://a/2', 'tab', 'UC1', true, 60, 'DownloadError: HTTP Error 429'),"
+        " (3, 'https://a/3', 'tab', 'UC1', true, 60, 'DownloadError: This channel does not exist')",
+    )
+
+    with _api(settings) as api:
+        assert _listed(api) == [("source_failing", "3")]
 
 
 def test_a_dismissed_failure_stays_hidden_and_a_new_one_shows(settings):

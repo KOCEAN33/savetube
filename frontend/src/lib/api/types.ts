@@ -35,8 +35,9 @@ export type FormatRow = Schemas["FormatRow"]
 export type FormatWatch = Schemas["FormatWatchOut"]
 export type Subtitle = Schemas["SubtitleOut"]
 
-export type AttentionItem = Schemas["AttentionOut"]
-export type AttentionKind = AttentionItem["kind"]
+export type AttentionEntry = Schemas["AttentionOut"]
+export type AttentionCause = AttentionEntry["cause"]
+export type AttentionKind = Schemas["DismissItem"]["kind"]
 
 export type Tab = Schemas["Tab"]
 export type VideoTab = Exclude<Tab, "playlists">

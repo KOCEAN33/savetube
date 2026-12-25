@@ -74,6 +74,6 @@ A video directory holds the media named `<video id>.<ext>`, its audio-only copy,
 ## Cross-cutting concerns
 
 - Logging: logfmt lines on stderr, one per state change at INFO. WARNING marks a failure savetube handles itself, and ERROR one that needs the operator. The operator reads them with `kubectl logs` or k9s, and Loki keeps them for 30 days. Logs say what runs now and why work waits; metrics and the UI hold history and totals.
-- Notifications: Discord gets only what loses content unless the user acts before opening the dashboard. Everything else waits in the Needs attention card on Home.
+- Notifications: Discord gets only what loses content unless the user acts before opening the dashboard. Everything else the user must act on or know was lost waits in the Needs attention card on Home, one entry per cause. A failure that a poll or a resume handles shows on Downloads only.
 - Staging: with a staging volume set, archive downloads write to quiet disks and move into the tree in batches, because the archive's disks are loud while a download writes for hours.
 - Stack: Python with FastAPI, SQLAlchemy async on psycopg 3, alembic, and procrastinate, managed by uv. The database is reached through PgBouncer in transaction mode (docs/traps.md).

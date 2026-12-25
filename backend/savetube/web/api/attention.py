@@ -1,6 +1,7 @@
-"""The Needs attention card on Home: what fails or waits on the user outside
-the page that shows it."""
+"""The Needs attention card on Home: what the user must act on or know was lost,
+one entry per cause. A failure a poll or a resume handles stays on its own page."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
@@ -13,6 +14,7 @@ from savetube import formats
 from savetube.attention import (
     DISMISSABLE,
     JOB_FAILED,
+    Cause,
     Kind,
     encode_failed,
     open_failure,
@@ -31,18 +33,22 @@ from savetube.db.models import (
     Video,
     VideoState,
 )
-from savetube.watch import replace_active
+from savetube.next_event import LEFT_TO_USER, next_events
+from savetube.watch import replace_active, upgrades
 from savetube.web.api.deps import Session
 from savetube.web.api.jobs import job_reason
 from savetube.web.api.schemas import Redacted
+from savetube.ytdl import network_error, youtube_block
 
 router = APIRouter()
 
 _ERROR_CHARS = 120
 
 
-class AttentionOut(BaseModel):
-    kind: Kind
+class AttentionItem(BaseModel):
+    """One failure, held replace, source or cookie profile an entry stands for."""
+
+    kind: Kind = Field(description="Dismissed with `key`.")
     key: str = Field(
         description="A job id for a job item, the video id for `held`, the source id for "
         "`source_failing`, the profile name for `cookie_signed_out`."
@@ -51,10 +57,26 @@ class AttentionOut(BaseModel):
     channel_id: str | None
     title: str
     channel_name: str | None
-    detail: Redacted | None
-    log_tail: Redacted | None = Field(description="The full text behind a shortened `detail`.")
     at: datetime | None
+
+
+class AttentionOut(BaseModel):
+    cause: Cause = Field(
+        description="`needs_member` for the failures that wait for a member cookie profile, "
+        "else the kind of every item."
+    )
+    detail: Redacted | None = Field(
+        description="The reason the items share. Null for `needs_member`, whose cause says it."
+    )
+    log_tail: Redacted | None = Field(
+        description="The full text behind the newest item's `detail`."
+    )
+    at: datetime | None = Field(description="The newest item's time.")
     dismissable: bool
+    items: list[AttentionItem] = Field(
+        description="What the entry stands for, newest first, never empty. Dismissing the entry "
+        "dismisses these, and a later failure of the same cause lists again."
+    )
 
 
 class DismissItem(BaseModel):
@@ -63,11 +85,53 @@ class DismissItem(BaseModel):
 
 
 class DismissIn(BaseModel):
-    items: list[DismissItem] = Field(min_length=1, max_length=500)
+    items: list[DismissItem] = Field(min_length=1, max_length=10_000)
 
 
-def _item(kind: Kind, key: object, **fields: object) -> AttentionOut:
-    return AttentionOut(kind=kind, key=str(key), dismissable=kind in DISMISSABLE, **fields)
+@dataclass(frozen=True)
+class _Found:
+    cause: Cause
+    detail: str | None
+    log_tail: str | None
+    item: AttentionItem
+
+
+def _found(
+    kind: Kind,
+    key: object,
+    *,
+    detail: str | None,
+    log_tail: str | None,
+    cause: Cause | None = None,
+    **fields: object,
+) -> _Found:
+    return _Found(cause or kind, detail, log_tail, AttentionItem(kind=kind, key=str(key), **fields))
+
+
+def _at(item: AttentionItem) -> datetime:
+    return item.at or datetime.min.replace(tzinfo=UTC)
+
+
+# Each item of these has its own action: a source, a profile, or a pick on the video page.
+_APART: frozenset[Cause] = frozenset({"held", "source_failing", "cookie_signed_out"})
+
+
+def _entries(found: list[_Found]) -> list[AttentionOut]:
+    """One entry per cause and reason, the newest first."""
+    groups: dict[tuple[Cause, str | None], list[_Found]] = {}
+    for f in sorted(found, key=lambda f: _at(f.item), reverse=True):
+        groups.setdefault((f.cause, f.item.key if f.cause in _APART else f.detail), []).append(f)
+    return [
+        AttentionOut(
+            cause=cause,
+            detail=group[0].detail,
+            log_tail=group[0].log_tail,
+            at=group[0].item.at,
+            dismissable=group[0].item.kind in DISMISSABLE,
+            items=[f.item for f in group],
+        )
+        for (cause, _), group in groups.items()
+    ]
 
 
 def _short(text: str) -> str:
@@ -75,23 +139,33 @@ def _short(text: str) -> str:
     return flat if len(flat) <= _ERROR_CHARS else flat[: _ERROR_CHARS - 3] + "..."
 
 
-async def _jobs(session: AsyncSession) -> list[AttentionOut]:
-    rows = await session.execute(
-        select(Job, Video.title, Video.channel_id, Channel.name)
-        .join(Video, Video.id == Job.video_id)
-        .join(Channel, Channel.id == Video.channel_id)
-        .where(open_failure())
-    )
+async def _jobs(session: AsyncSession) -> list[_Found]:
+    rows = (
+        await session.execute(
+            select(Job, Video.title, Video.channel_id, Channel.name)
+            .join(Video, Video.id == Job.video_id)
+            .join(Channel, Channel.id == Video.channel_id)
+            .where(open_failure())
+        )
+    ).all()
+    events = await next_events(session, [r[0] for r in rows], datetime.now(UTC))
     out = []
     for job, title, channel_id, channel_name in rows:
-        if job.kind is JobKind.RECORD and job.miss_reason is not None:
+        event = events.get(job.id)
+        if event is None or event.event not in LEFT_TO_USER:
+            continue
+        cause = "needs_member" if event.event == "needs_member" else None
+        if cause is not None:
+            detail = None
+        elif job.kind is JobKind.RECORD and job.miss_reason is not None:
             detail = job.miss_reason.replace("_", " ")
         else:
             detail = job_reason(job.log_tail)
         out.append(
-            _item(
+            _found(
                 JOB_FAILED[job.kind],
                 job.id,
+                cause=cause,
                 video_id=job.video_id,
                 channel_id=channel_id,
                 title=title,
@@ -104,7 +178,7 @@ async def _jobs(session: AsyncSession) -> list[AttentionOut]:
     return out
 
 
-async def _encodes(session: AsyncSession) -> list[AttentionOut]:
+async def _encodes(session: AsyncSession) -> list[_Found]:
     latest = select(func.max(EncodeJob.id)).group_by(EncodeJob.video_id).scalar_subquery()
     rows = await session.execute(
         select(EncodeJob, Video.title, Video.channel_id, Channel.name)
@@ -113,7 +187,7 @@ async def _encodes(session: AsyncSession) -> list[AttentionOut]:
         .where(EncodeJob.id.in_(latest), encode_failed())
     )
     return [
-        _item(
+        _found(
             "encode_failed",
             job.id,
             video_id=job.video_id,
@@ -128,7 +202,7 @@ async def _encodes(session: AsyncSession) -> list[AttentionOut]:
     ]
 
 
-async def _held(session: AsyncSession) -> list[AttentionOut]:
+async def _held(session: AsyncSession) -> list[_Found]:
     """The replaces only a pick starts: the videos whose watch logs
     `watch.held` instead of queueing (watch._queue)."""
     rows = await session.execute(
@@ -144,11 +218,7 @@ async def _held(session: AsyncSession) -> list[AttentionOut]:
     )
     out = []
     for watch, video, channel_name in rows:
-        up = [
-            p
-            for p in formats.picks(watch.formats or [], video.stream_info or {}).values()
-            if p.above
-        ]
+        up = upgrades(watch, video.stream_info or {})
         if not up or await replace_active(session, video.id) is not None:
             continue
         diff = watch.vod_duration - watch.stored_duration
@@ -157,7 +227,7 @@ async def _held(session: AsyncSession) -> list[AttentionOut]:
             for p in sorted(up, key=lambda p: p.kind != "video")
         )
         out.append(
-            _item(
+            _found(
                 "held",
                 video.id,
                 video_id=video.id,
@@ -178,7 +248,7 @@ def _codec(pick: formats.Pick) -> str:
     return formats.audio_codec(pick.format.get("acodec"))[1]
 
 
-async def _sources(session: AsyncSession) -> list[AttentionOut]:
+async def _sources(session: AsyncSession) -> list[_Found]:
     # A source without a channel shows in Sources waiting instead.
     rows = await session.execute(
         select(Source, Channel.name)
@@ -186,7 +256,7 @@ async def _sources(session: AsyncSession) -> list[AttentionOut]:
         .where(Source.enabled.is_(True), Source.last_error.is_not(None))
     )
     return [
-        _item(
+        _found(
             "source_failing",
             source.id,
             video_id=None,
@@ -198,13 +268,15 @@ async def _sources(session: AsyncSession) -> list[AttentionOut]:
             at=source.last_polled_at,
         )
         for source, channel_name in rows
+        # The next poll gets past a dropped connection or YouTube's block.
+        if not network_error(source.last_error) and not youtube_block(source.last_error)
     ]
 
 
-async def _cookies(session: AsyncSession) -> list[AttentionOut]:
+async def _cookies(session: AsyncSession) -> list[_Found]:
     rows = await session.scalars(select(CookieProfile).where(signed_out()))
     return [
-        _item(
+        _found(
             "cookie_signed_out",
             profile.name,
             video_id=None,
@@ -222,16 +294,14 @@ async def _cookies(session: AsyncSession) -> list[AttentionOut]:
 @router.get("/attention")
 async def attention(session: Session) -> list[AttentionOut]:
     dismissed = set(await session.execute(select(AttentionDismissal.kind, AttentionDismissal.key)))
-    items = [
+    found = [
         *await _jobs(session),
         *await _encodes(session),
         *await _held(session),
         *await _sources(session),
         *await _cookies(session),
     ]
-    items = [i for i in items if (i.kind, i.key) not in dismissed]
-    items.sort(key=lambda i: i.at or datetime.min.replace(tzinfo=UTC), reverse=True)
-    return items
+    return _entries([f for f in found if (f.item.kind, f.item.key) not in dismissed])
 
 
 @router.post("/attention/dismiss", status_code=204)

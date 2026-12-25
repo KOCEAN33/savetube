@@ -845,7 +845,7 @@ def test_api_pick_of_a_held_video_needs_a_confirm(settings):
 
 
 def _held(api):
-    return [i for i in api.get("/api/attention").json() if i["kind"] == "held"]
+    return [e for e in api.get("/api/attention").json() if e["cause"] == "held"]
 
 
 def test_api_lists_a_held_replace_until_a_pick(settings):
@@ -860,7 +860,7 @@ def test_api_lists_a_held_replace_until_a_pick(settings):
         _sql(settings, "UPDATE job SET state = 'failed', finished_at = now()")
         after = _held(api)
 
-    assert [(h["key"], h["detail"], h["dismissable"]) for h in held] == [
+    assert [(h["items"][0]["key"], h["detail"], h["dismissable"]) for h in held] == [
         ("v1", "+12.0 s, Opus (251)", True)
     ]
     assert after == []

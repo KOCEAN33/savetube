@@ -1,6 +1,6 @@
 import { get, getPage, request, withQuery } from "@/lib/api/client"
 import type {
-  AttentionItem,
+  AttentionEntry,
   AttentionKind,
   Channel,
   ChannelIn,
@@ -100,7 +100,7 @@ export const mutations = {
 
 export const api = {
   me: () => get<Me>("/api/me"),
-  attention: () => get<AttentionItem[]>("/api/attention"),
+  attention: () => get<AttentionEntry[]>("/api/attention"),
   statsSummary: () => get<StatsSummary>("/api/stats/summary"),
   statsDaily: (days: number) => get<DailyStat[]>("/api/stats/daily", { days }),
   channels: () => get<Channel[]>("/api/channels"),

@@ -436,7 +436,7 @@ def test_a_video_that_is_no_live_has_no_format_watch(server, downloaded):
     r = server.get(f"/api/videos/{VIDEO_ID}/formats")
     assert r.status_code == 200 and r.json() is None
     r = server.get("/api/attention")
-    assert r.status_code == 200 and not any(i["kind"] == "held" for i in r.json())
+    assert r.status_code == 200 and not any(e["cause"] == "held" for e in r.json())
     r = server.post(
         "/api/attention/dismiss",
         json={"items": [{"kind": "source_failing", "key": "1"}]},

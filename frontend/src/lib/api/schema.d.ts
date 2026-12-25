@@ -759,10 +759,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AttentionOut */
-        AttentionOut: {
+        /**
+         * AttentionItem
+         * @description One failure, held replace, source or cookie profile an entry stands for.
+         */
+        AttentionItem: {
             /**
              * Kind
+             * @description Dismissed with `key`.
              * @enum {string}
              */
             kind: "archive_failed" | "record_failed" | "replace_failed" | "encode_failed" | "held" | "source_failing" | "cookie_signed_out";
@@ -779,17 +783,38 @@ export interface components {
             title: string;
             /** Channel Name */
             channel_name: string | null;
-            /** Detail */
+            /** At */
+            at: string | null;
+        };
+        /** AttentionOut */
+        AttentionOut: {
+            /**
+             * Cause
+             * @description `needs_member` for the failures that wait for a member cookie profile, else the kind of every item.
+             */
+            cause: ("archive_failed" | "record_failed" | "replace_failed" | "encode_failed" | "held" | "source_failing" | "cookie_signed_out") | "needs_member";
+            /**
+             * Detail
+             * @description The reason the items share. Null for `needs_member`, whose cause says it.
+             */
             detail: string | null;
             /**
              * Log Tail
-             * @description The full text behind a shortened `detail`.
+             * @description The full text behind the newest item's `detail`.
              */
             log_tail: string | null;
-            /** At */
+            /**
+             * At
+             * @description The newest item's time.
+             */
             at: string | null;
             /** Dismissable */
             dismissable: boolean;
+            /**
+             * Items
+             * @description What the entry stands for, newest first, never empty. Dismissing the entry dismisses these, and a later failure of the same cause lists again.
+             */
+            items: components["schemas"]["AttentionItem"][];
         };
         /**
          * ChannelIn

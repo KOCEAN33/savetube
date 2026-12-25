@@ -28,6 +28,9 @@ Kind = Literal[
     "source_failing",
     "cookie_signed_out",
 ]
+# What an entry of the card stands for: `needs_member` covers the failures of any
+# kind that wait for a member cookie profile, every other cause its own kind.
+Cause = Kind | Literal["needs_member"]
 # The other kinds leave the card once fixed.
 DISMISSABLE: frozenset[Kind] = frozenset(
     {"archive_failed", "record_failed", "replace_failed", "encode_failed", "held"}
