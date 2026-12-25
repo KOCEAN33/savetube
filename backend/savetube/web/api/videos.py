@@ -86,6 +86,15 @@ class VideoOut(_Out):
 # The prefixes savetube.formats.video_codec and audio_codec name.
 _VIDEO_CODECS = {"av1": ("av01",), "vp9": ("vp9", "vp09"), "h264": ("avc1", "h264")}
 _AUDIO_CODECS = {"opus": ("opus",), "aac": ("mp4a", "aac")}
+# A column and whether it sorts descending.
+_ORDERS = {
+    "newest": (Video.upload_date, True),
+    "oldest": (Video.upload_date, False),
+    "largest": (Video.size_bytes, True),
+    "smallest": (Video.size_bytes, False),
+    "longest": (Video.duration, True),
+    "shortest": (Video.duration, False),
+}
 # Lower bound of each bucket on the short side, so a 1080x1920 short is 1080.
 _HEIGHTS = {"2160": 2160, "1440": 1440, "1080": 1080, "720": 720, "below": 0}
 
@@ -134,8 +143,8 @@ async def videos(
     # A bucket of the stored video's short side: 2160 and up, 1440-2159, and so on.
     height: Literal["2160", "1440", "1080", "720", "below"] | None = None,
     premium: bool | None = None,
-    # By upload date. A video without one sorts last either way.
-    order: Literal["newest", "oldest"] = "newest",
+    # By upload date, size, or duration. A video without the value sorts last either way.
+    order: Literal["newest", "oldest", "largest", "smallest", "longest", "shortest"] = "newest",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> VideoPage:
@@ -177,13 +186,14 @@ async def videos(
     if premium is not None:
         where.append(Video.premium.is_(premium))
     total = await session.scalar(select(func.count()).select_from(Video).where(*where))
-    by_date = Video.upload_date.desc() if order == "newest" else Video.upload_date.asc()
+    column, descending = _ORDERS[order]
+    by = column.desc() if descending else column.asc()
     items = await session.scalars(
         select(Video)
         # A row's info runs to megabytes, and VideoOut shows none of it.
         .options(defer(Video.info, raiseload=True))
         .where(*where)
-        .order_by(by_date.nulls_last(), Video.id)
+        .order_by(by.nulls_last(), Video.id)
         .limit(limit)
         .offset(offset)
     )

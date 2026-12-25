@@ -145,6 +145,39 @@ def _ids(client, **params) -> set[str]:
     return ids
 
 
+@pytest.mark.parametrize(
+    ("order", "ids"),
+    [
+        ("newest", ["b", "a", "c", "d", "none"]),
+        ("oldest", ["d", "a", "c", "b", "none"]),
+        ("largest", ["d", "a", "b", "c", "none"]),
+        ("smallest", ["c", "a", "b", "d", "none"]),
+        ("longest", ["c", "b", "d", "a", "none"]),
+        ("shortest", ["a", "b", "d", "c", "none"]),
+    ],
+)
+def test_orders_across_pages_with_ties_by_id_and_unknown_values_last(settings, order, ids):
+    _sql(
+        settings,
+        "INSERT INTO channel (id, name, dir_name) VALUES ('UC1', 'Ch', 'Ch [UC1]')",
+        # Not in id order, so an unordered tie shows.
+        "INSERT INTO video (id, channel_id, type, title, state, upload_date, size_bytes, duration)"
+        " VALUES ('none', 'UC1', 'videos', 't', 'pending', NULL, NULL, NULL),"
+        " ('d', 'UC1', 'videos', 't', 'complete', '2026-01-01', 900, 20),"
+        " ('c', 'UC1', 'videos', 't', 'complete', '2026-01-02', 100, 30),"
+        " ('b', 'UC1', 'videos', 't', 'complete', '2026-01-03', 500, 20),"
+        " ('a', 'UC1', 'videos', 't', 'complete', '2026-01-02', 500, 10)",
+    )
+
+    with _api(settings) as client:
+        pages = [
+            client.get("/api/videos", params={"order": order, "limit": 1, "offset": n}).json()
+            for n in range(5)
+        ]
+
+    assert [v["id"] for page in pages for v in page["items"]] == ids
+
+
 def test_filters_by_the_stored_video_codec(settings):
     _rows(settings)
     with _api(settings) as client:

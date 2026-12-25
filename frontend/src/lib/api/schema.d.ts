@@ -3005,7 +3005,7 @@ export interface operations {
                 acodec?: ("opus" | "aac") | null;
                 height?: ("2160" | "1440" | "1080" | "720" | "below") | null;
                 premium?: boolean | null;
-                order?: "newest" | "oldest";
+                order?: "newest" | "oldest" | "largest" | "smallest" | "longest" | "shortest";
                 limit?: number;
                 offset?: number;
             };
