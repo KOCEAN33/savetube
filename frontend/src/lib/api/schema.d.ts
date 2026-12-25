@@ -1601,11 +1601,11 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
-            /** @description What happens next to a failed, missed or interrupted job: `resumes` by itself, `next_poll` retries it (for an automatic replace, the next format probe), a poll `later` than `at` does, it `needs_member`, a member cookie profile, or `none` retries it. Null for any other state, and once the video is stored or deleted or another job took it over. */
+            /** @description What happens next to a failed, missed or interrupted job: `resumes` by itself, `next_poll` retries it (for an automatic replace, the next format probe), a poll `later` than `at` does (null `at`: once the video's live is over), it `needs_member`, a member cookie profile, or `none` retries it. Null for any other state, and once the video is stored or deleted or another job took it over. */
             next: components["schemas"]["NextEvent"] | null;
             /**
              * Retry Now
-             * @description POST /api/jobs/{id}/retry takes the job, a retry can help, and none comes soon: `next` is `later` or `none`.
+             * @description POST /api/jobs/{id}/retry takes the job, a retry can help, and none comes soon: `next` is `none`, or `later` with a date.
              */
             retry_now: boolean;
             /** @description The video's state, `gone` once YouTube no longer serves it. */

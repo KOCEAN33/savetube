@@ -235,6 +235,10 @@ class Source(Base):
     archiving: Mapped[bool] = mapped_column(default=False, server_default=true())
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    # The first failed poll since the last one that worked. Null while polls work.
+    failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last listing was empty, so its `listing_entry` rows are of an earlier one.
+    listing_empty: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class ListingEntry(Base):
@@ -252,6 +256,9 @@ class ListingEntry(Base):
     # The listing's approximate timestamp, which a channel's `date_after` is
     # compared with. Null when YouTube showed none.
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # As yt-dlp names them. A stored video keeps the type it had when these change.
+    availability: Mapped[str | None] = mapped_column(Text)
+    live_status: Mapped[str | None] = mapped_column(Text)
 
 
 def _stream(codec: str) -> str:

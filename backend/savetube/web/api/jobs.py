@@ -115,13 +115,13 @@ class JobOut(_Out):
     next: NextEvent | None = Field(
         description="What happens next to a failed, missed or interrupted job: `resumes` by "
         "itself, `next_poll` retries it (for an automatic replace, the next format probe), a poll "
-        "`later` than `at` does, it `needs_member`, a member cookie profile, or `none` "
-        "retries it. Null for any other state, and once the video is stored or deleted or another "
-        "job took it over."
+        "`later` than `at` does (null `at`: once the video's live is over), it `needs_member`, a "
+        "member cookie profile, or `none` retries it. Null for any other state, and once the "
+        "video is stored or deleted or another job took it over."
     )
     retry_now: bool = Field(
         description="POST /api/jobs/{id}/retry takes the job, a retry can help, and none comes "
-        "soon: `next` is `later` or `none`."
+        "soon: `next` is `none`, or `later` with a date."
     )
     video_state: VideoState | None = Field(
         description="The video's state, `gone` once YouTube no longer serves it."
@@ -244,7 +244,9 @@ async def jobs(
             channel_name=name,
             reason=job_reason(j.log_tail),
             next=(event := events.get(j.id)),
-            retry_now=bool(retryable) and event is not None and event.event in ("later", "none"),
+            retry_now=bool(retryable)
+            and event is not None
+            and (event.event == "none" or event.at is not None),
             video_state=video_state,
             dismissable=bool(dismissable),
             dismissed=dismissed,

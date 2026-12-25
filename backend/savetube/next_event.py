@@ -17,7 +17,7 @@ from savetube.db.models import Job, JobKind, JobState, Video, VideoState
 from savetube.joblog import NO_MEMBER
 from savetube.layout import VideoType
 from savetube.membership import member_channels
-from savetube.poll import SETTLED, in_flight, retry_times
+from savetube.poll import SETTLED, in_flight, listed_members_only, retry_times
 from savetube.watch import queued_again
 from savetube.ytdl import members_only
 
@@ -29,7 +29,8 @@ LEFT_TO_USER: frozenset[Event] = frozenset({"needs_member", "none"})
 @dataclass(frozen=True)
 class NextEvent:
     event: Event
-    # Set for `later` only: the first poll after it retries the video.
+    # Set for `later` only: the first poll after it retries the video. Null there
+    # while the video's live runs or YouTube still processes it.
     at: datetime | None = None
 
 
@@ -72,7 +73,8 @@ async def next_events(
     profiles = await recorded_profiles(session)
     members = await member_channels(session, list({v.channel_id for _, v in left}), profiles)
     downloads = {v.id: v for job, v in left if job.kind is not JobKind.REPLACE and v.id not in busy}
-    polls = await retry_times(session, list(downloads.values()), profiles)
+    polls = await retry_times(session, list(downloads.values()), profiles, now)
+    listed_members = await listed_members_only(session, list(downloads))
     replaces = [v.id for job, v in left if job.kind is JobKind.REPLACE]
     probes = await queued_again(session, replaces, now)
     for job, video in left:
@@ -85,14 +87,18 @@ async def next_events(
                 events[job.id] = NextEvent("needs_member" if waits else "resumes")
             continue
         if job.kind is JobKind.REPLACE:
-            at = now if video.id in probes and not no_member else None
+            if video.id in probes and not no_member:
+                events[job.id] = NextEvent("next_poll")
+                continue
         elif video.id in busy:
             continue
-        else:
-            at = polls.get(video.id)
-        if at is not None:
-            events[job.id] = NextEvent("next_poll") if at <= now else NextEvent("later", at)
-        elif no_member or (video.channel_id not in members and _refused(job.log_tail or "")):
+        elif video.id in polls:
+            at = polls[video.id]
+            due = at is not None and at <= now
+            events[job.id] = NextEvent("next_poll") if due else NextEvent("later", at)
+            continue
+        members_video = video.id in listed_members or _refused(job.log_tail or "")
+        if no_member or (video.channel_id not in members and members_video):
             events[job.id] = NextEvent("needs_member")
         else:
             events[job.id] = NextEvent("none")

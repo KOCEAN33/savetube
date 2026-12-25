@@ -52,6 +52,8 @@ MAX_ARCHIVE_ATTEMPTS = 3
 RETRY_AFTER = timedelta(days=7)
 # A video in one of these is stored, or left alone for good, so no poll queues it.
 SETTLED = (VideoState.COMPLETE, VideoState.STAGED, VideoState.DELETED, VideoState.GONE)
+# A source whose failed polls span this many of its intervals keeps failing.
+FAILING_INTERVALS = 3
 # Live detection owns these. An archive download of one would wait or fail.
 _UNFINISHED_LIVE = frozenset({"is_live", "is_upcoming", "post_live"})
 
@@ -71,6 +73,15 @@ async def disabled(session: AsyncSession, source: Source) -> bool:
     if source.parent_id is None:
         return False
     return not (await session.get(Source, source.parent_id)).enabled
+
+
+def keeps_failing(source: Source) -> bool:
+    """Its polls have failed for so long that the next one is no answer. By the
+    last poll and not the clock, so a stopped scheduler fails no source."""
+    if source.failing_since is None or source.last_polled_at is None:
+        return False
+    interval = timedelta(minutes=source.poll_interval_minutes)
+    return source.last_polled_at - source.failing_since >= FAILING_INTERVALS * interval
 
 
 def _polled(parent: type[Source]) -> ColumnElement[bool]:
@@ -196,6 +207,7 @@ async def sync(
     for vid, e in listed.items():
         if e["channel_id"] and classify(e) is VideoType.MEMBERS:
             result.members_only.setdefault(e["channel_id"], []).append(vid)
+    source.listing_empty = not listed
     if not listed:
         # Keeps the last titles for suggestions and the preview.
         return result
@@ -336,6 +348,13 @@ async def in_flight(session: AsyncSession, video_ids: list[str]) -> set[str]:
     )
 
 
+# A listed video's own row. A poll links every stored video it lists, and only
+# `video_source` has an index by video.
+_LISTED = and_(
+    VideoSource.source_id == ListingEntry.source_id, VideoSource.video_id == ListingEntry.video_id
+)
+
+
 async def _failures(
     session: AsyncSession, video_ids: list[str]
 ) -> dict[str, tuple[int, datetime | None, str | None]]:
@@ -377,36 +396,50 @@ def _given_up(
     return retry_from is None or now < retry_from
 
 
+async def listed_members_only(session: AsyncSession, video_ids: list[str]) -> set[str]:
+    """The videos the latest listing that holds them shows as members-only. A
+    video that turned members-only once stored keeps its earlier type."""
+    latest = (
+        select(ListingEntry.video_id, ListingEntry.availability)
+        .join(VideoSource, _LISTED)
+        .join(Source, Source.id == ListingEntry.source_id)
+        .where(VideoSource.video_id.in_(video_ids), Source.listing_empty.is_(False))
+        .order_by(ListingEntry.video_id, Source.last_polled_at.desc().nulls_last())
+        .ext(distinct_on(ListingEntry.video_id))
+    )
+    return {vid for vid, availability in await session.execute(latest) if _members(availability)}
+
+
+def _members(availability: str | None) -> bool:
+    return classify({"availability": availability}) is VideoType.MEMBERS
+
+
 async def retry_times(
-    session: AsyncSession, videos: list[Video], profiles: list[str]
-) -> dict[str, datetime]:
-    """From when polls queue each video again, a past time for the next poll. A
-    video no poll queues is left out. The caller leaves out the videos
-    `in_flight` or SETTLED. A video passes by its source's last listing, and
+    session: AsyncSession, videos: list[Video], profiles: list[str], now: datetime
+) -> dict[str, datetime | None]:
+    """From when polls queue each video again, a past time for the next poll, and
+    None for a live they wait to see finished. A video no poll queues is left
+    out. The caller leaves out the videos `in_flight` or SETTLED. A video
+    passes by its source's last listing, unless that source `keeps_failing`.
     `profiles` are the present cookie profiles."""
     by_id = {v.id: v for v in videos}
     parent = aliased(Source)
-    listed = (
+    rows = (
         await session.execute(
             select(ListingEntry, Source, parent)
-            # A poll links every stored video it lists, and only this side has an index by video.
-            .join(
-                VideoSource,
-                and_(
-                    VideoSource.source_id == ListingEntry.source_id,
-                    VideoSource.video_id == ListingEntry.video_id,
-                ),
-            )
+            .join(VideoSource, _LISTED)
             .join(Source, Source.id == ListingEntry.source_id)
             .outerjoin(parent, parent.id == Source.parent_id)
             .where(
                 VideoSource.video_id.in_(by_id),
                 ListingEntry.channel_id.is_not(None),
                 Source.archiving,
+                Source.listing_empty.is_(False),
                 _polled(parent),
             )
         )
     ).all()
+    listed = [r for r in rows if not keeps_failing(r[1])]
     channel_ids = {e.channel_id for e, _, _ in listed} | {s.channel_id for _, s, _ in listed}
     # Held here, so `_wants` reads each row from the session and not from the database.
     held = [
@@ -416,23 +449,29 @@ async def retry_times(
     members = await membership.member_channels(
         session, [e.channel_id for e, _, _ in listed], profiles
     )
-    passing: set[str] = set()
+    # Whether the live of each passing video still runs in every listing that passes it.
+    passing: dict[str, bool] = {}
     for row, source, _ in listed:
-        if row.video_id in passing:
+        unfinished = row.live_status in _UNFINISHED_LIVE
+        if row.video_id in passing and (unfinished or not passing[row.video_id]):
             continue
         is_members = by_id[row.video_id].type is VideoType.MEMBERS
         entry = {
             "title": row.title,
             "channel_id": row.channel_id,
             "timestamp": row.published_at.timestamp() if row.published_at else None,
-            "availability": "subscriber_only" if is_members else None,
+            "availability": "subscriber_only" if is_members else row.availability,
         }
         if await _wants(session, source, entry, members):
-            passing.add(row.video_id)
+            passing[row.video_id] = unfinished
     del held
     failures = await _failures(session, list(passing))
-    times = {vid: _retry_from(*failures.get(vid, (0, None, None))) for vid in passing}
-    return {vid: at for vid, at in times.items() if at is not None}
+    times: dict[str, datetime | None] = {}
+    for vid, unfinished in passing.items():
+        at = _retry_from(*failures.get(vid, (0, None, None)))
+        if at is not None:
+            times[vid] = None if unfinished and at <= now else at
+    return times
 
 
 async def _link(session: AsyncSession, source_id: int, video_ids: list[str]) -> None:
@@ -525,6 +564,8 @@ async def _replace_listing(
                 "published_at": datetime.fromtimestamp(e["timestamp"], UTC)
                 if e.get("timestamp") is not None
                 else None,
+                "availability": e.get("availability"),
+                "live_status": e.get("live_status"),
             }
             for vid, e in listed.items()
         ],
@@ -649,6 +690,7 @@ async def _poll_source(
             source = await session.get(Source, source_id)
             source.last_polled_at = now
             source.last_error = None
+            source.failing_since = None
             synced = await sync(session, source, listing, cookies.profiles(settings))
             await session.commit()
     except Exception as e:
@@ -667,6 +709,7 @@ async def _poll_source(
             source = await session.get(Source, source_id)
             source.last_polled_at = now
             source.last_error = logs.clip(f"{type(e).__name__}: {e}", logs.STORED_CHARS)
+            source.failing_since = source.failing_since or now
             await session.commit()
         return
 

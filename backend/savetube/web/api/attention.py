@@ -34,6 +34,7 @@ from savetube.db.models import (
     VideoState,
 )
 from savetube.next_event import LEFT_TO_USER, next_events
+from savetube.poll import keeps_failing
 from savetube.watch import replace_active, upgrades
 from savetube.web.api.deps import Session
 from savetube.web.api.jobs import job_reason
@@ -268,8 +269,10 @@ async def _sources(session: AsyncSession) -> list[_Found]:
             at=source.last_polled_at,
         )
         for source, channel_name in rows
-        # The next poll gets past a dropped connection or YouTube's block.
-        if not network_error(source.last_error) and not youtube_block(source.last_error)
+        # The next poll gets past a dropped connection or YouTube's block, until
+        # one lasts. The header names only a block that a download met.
+        if keeps_failing(source)
+        or not (network_error(source.last_error) or youtube_block(source.last_error))
     ]
 
 

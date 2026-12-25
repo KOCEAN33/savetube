@@ -178,9 +178,138 @@ async def test_a_failed_job_names_what_the_next_poll_does(
 
     newest = max(_jobs(settings).values(), key=lambda j: j["id"])
     queued = await _poll_due(settings, _listing(entry))
+    after = _jobs(settings)[newest["id"]]
 
     assert newest["next"]["event"] == event
     assert queued == (["v1"] if event == "next_poll" else [])
+    # The poll's own job took the failure over, or the poll changed nothing.
+    assert after["next"] == (None if queued else newest["next"])
+
+
+async def _poll_again(settings, listing):
+    """Poll once more, as when the source is due again."""
+    _sql(settings, "UPDATE source SET last_polled_at = NULL")
+    return await _poll_due(settings, listing)
+
+
+def _home(settings):
+    with _api(settings) as api:
+        return [
+            (e["cause"], [i["key"] for i in e["items"]]) for e in api.get("/api/attention").json()
+        ]
+
+
+MISSED = (
+    "INSERT INTO job (id, kind, state, video_id, attempts, miss_reason, finished_at) VALUES"
+    " (1, 'record', 'missed', 'v1', 1, 'recorder_failed', now())"
+)
+
+
+@pytest.mark.parametrize(
+    ("video_type", "job"), [("videos", _failures(1)), ("lives", MISSED)], ids=["videos", "lives"]
+)
+async def test_a_stored_video_the_source_now_lists_as_members_only_needs_a_member(
+    settings, video_type, job
+):
+    await _listed(settings, _entry(), video_type=video_type)
+    _sql(settings, job)
+    listing = _listing(_entry(availability="subscriber_only"))
+
+    # The first poll records the change, the second one acts on what the first recorded.
+    answers = []
+    for _ in range(2):
+        assert await _poll_again(settings, listing) == []
+        answers.append(_jobs(settings)[1])
+
+    assert [(j["next"], j["retry_now"]) for j in answers] == [
+        ({"event": "needs_member", "at": None}, False)
+    ] * 2
+    assert _home(settings) == [("needs_member", ["1"])]
+
+
+async def test_an_empty_listing_retries_nothing_until_the_video_is_listed_again(settings):
+    await _listed(settings, _entry())
+    _sql(settings, _failures(1))
+
+    answers = []
+    for _ in range(2):
+        assert await _poll_again(settings, _listing()) == []
+        answers.append(_jobs(settings)[1]["next"])
+
+    assert answers == [{"event": "none", "at": None}] * 2
+    # The preview keeps the last titles.
+    assert _sql_rows(settings, "SELECT video_id FROM listing_entry") == [("v1",)]
+    assert await _poll_again(settings, _listing(_entry())) == ["v1"]
+
+
+@pytest.mark.parametrize("live_status", ["post_live", "is_upcoming"])
+async def test_an_unfinished_live_is_left_to_a_poll_after_it_ends(settings, live_status):
+    await _listed(settings, _entry(), video_type="lives")
+    _sql(settings, _failures(1))
+    listing = _listing(_entry(live_status=live_status))
+
+    answers = []
+    for _ in range(2):
+        assert await _poll_again(settings, listing) == []
+        answers.append(_jobs(settings)[1])
+
+    assert [(j["next"], j["retry_now"]) for j in answers] == [
+        ({"event": "later", "at": None}, False)
+    ] * 2
+    assert _home(settings) == []
+    assert await _poll_again(settings, _listing(_entry(live_status="was_live"))) == ["v1"]
+
+
+async def _fail_poll(settings, error):
+    """A due poll of source 1 that fails. Then an hour, its interval, passes."""
+    from yt_dlp.utils import DownloadError
+
+    from savetube.poll import poll_source
+
+    def lister(url, cookiefile):
+        raise DownloadError(error)
+
+    engine = make_engine(settings.sqlalchemy_url)
+    await poll_source(
+        make_sessionmaker(engine), 1, settings, lister=lister, cancel=None, prober=None
+    )
+    await engine.dispose()
+    _sql(
+        settings,
+        "UPDATE source SET last_polled_at = last_polled_at - interval '1 hour',"
+        " failing_since = failing_since - interval '1 hour'",
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "short_on_home"),
+    [
+        ("ERROR: [youtube:tab] @a: The read operation timed out", False),
+        ("ERROR: [youtube:tab] @a: Sign in to confirm you're not a bot", False),
+        ("ERROR: [youtube:tab] @a: This channel does not exist", True),
+    ],
+    ids=["network", "youtube_block", "other"],
+)
+async def test_a_source_that_keeps_failing_retries_nothing_and_is_on_home(
+    settings, error, short_on_home
+):
+    await _listed(settings, _entry())
+    _sql(settings, _failures(1))
+
+    # Three failed polls span two intervals, the fourth makes it three.
+    for _ in range(3):
+        await _fail_poll(settings, error)
+    short = (_jobs(settings)[1]["next"]["event"], ("source_failing", ["1"]) in _home(settings))
+    await _fail_poll(settings, error)
+    long = (_jobs(settings)[1]["next"]["event"], ("source_failing", ["1"]) in _home(settings))
+    queued = await _poll_again(settings, _listing(_entry()))
+
+    assert short == ("next_poll", short_on_home)
+    assert long == ("none", True)
+    # The first poll that works again retries the video and ends the failure.
+    assert queued == ["v1"]
+    assert _home(settings) == []
+    assert _sql_rows(settings, "SELECT failing_since FROM source") == [(None,)]
 
 
 async def test_a_failure_no_source_lists_anymore_is_retried_by_nothing(settings):
