@@ -3,6 +3,7 @@ import { Link, Outlet, useRouteError, useSearchParams } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { DownloadBlocks } from "@/components/download-blocks"
+import { LeaveGuard } from "@/components/leave-guard"
 import { LoadNotice } from "@/components/load-notice"
 import { LoginWall } from "@/components/login-wall"
 import { SiteHeader } from "@/components/site-header"
@@ -53,7 +54,9 @@ export function AppLayout() {
         <DownloadBlocks />
         <LoadNotice />
         <div className="@container/main flex flex-1 flex-col">
-          <Outlet />
+          <LeaveGuard>
+            <Outlet />
+          </LeaveGuard>
         </div>
       </SidebarInset>
     </SidebarProvider>
