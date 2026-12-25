@@ -28,7 +28,7 @@ export const APP_NAME = "savetube"
 export const channelHref = (id: string) => `/channels/${encodeURIComponent(id)}`
 
 function idAfter(prefix: string, pathname: string): string | null {
-  return pathname.startsWith(prefix) ? decodeURIComponent(pathname.slice(prefix.length)) : null
+  return pathname.startsWith(prefix) ? decodeURIComponent(pathname.slice(prefix.length)) || null : null
 }
 
 // The id a channel page's or a video page's path holds, or null on any other page.
