@@ -9,6 +9,7 @@ import { api, mutations, type VideoDetail } from "@/lib/api"
 import { thumbUrl } from "@/lib/channel"
 import { queryKeys } from "@/lib/query-keys"
 import { getSubtitleLang, setSubtitleLang } from "@/lib/subtitles"
+import { cn } from "@/lib/utils"
 
 // Chrome plays the stored mkv as is. Safari answers "" and gets a note, because
 // no transcode or remux exists.
@@ -124,7 +125,16 @@ export function UnplayableNote({ id, state }: { id: string; state: string }) {
   return <Note>{UNPLAYABLE[state] ?? `The video is ${state}.`}</Note>
 }
 
-export function VideoPlayer({ video }: { video: VideoDetail }) {
+export function VideoPlayer({
+  video,
+  wide,
+  onWide,
+}: {
+  video: VideoDetail
+  wide: boolean
+  onWide: (wide: boolean) => void
+}) {
+  const [playing, setPlaying] = useState(false)
   const [videoFailed, setVideoFailed] = useState(false)
   const [audioFailed, setAudioFailed] = useState(false)
   const poster = video.info?.thumbnail
@@ -153,26 +163,44 @@ export function VideoPlayer({ video }: { video: VideoDetail }) {
       ) : videoFailed ? (
         <Note>The video file could not be loaded.</Note>
       ) : (
-        <video
-          ref={videoRef}
-          controls
-          preload="metadata"
-          src={api.mediaUrl(video.id)}
-          poster={typeof poster === "string" ? poster : thumbUrl(video.id, "hq")}
-          onError={() => setVideoFailed(true)}
-          className="aspect-video w-full rounded-lg bg-black"
-        >
-          {subtitles.data?.map((s) => (
-            <track
-              key={s.lang}
-              kind="subtitles"
-              srcLang={s.lang}
-              label={s.label}
-              src={api.subtitleUrl(video.id, s.lang)}
-              default={s.lang === preferred}
-            />
-          ))}
-        </video>
+        <div className="group relative">
+          <video
+            ref={videoRef}
+            controls
+            preload="metadata"
+            src={api.mediaUrl(video.id)}
+            poster={typeof poster === "string" ? poster : thumbUrl(video.id, "hq")}
+            onError={() => setVideoFailed(true)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            className="aspect-video w-full rounded-lg bg-black"
+          >
+            {subtitles.data?.map((s) => (
+              <track
+                key={s.lang}
+                kind="subtitles"
+                srcLang={s.lang}
+                label={s.label}
+                src={api.subtitleUrl(video.id, s.lang)}
+                default={s.lang === preferred}
+              />
+            ))}
+          </video>
+          {/* At the top, because the browser's own controls fill the bottom edge. Like
+              them it leaves the picture while the video plays. */}
+          <Button
+            size="sm"
+            variant="outline"
+            className={cn(
+              "absolute top-3 right-3 hidden @4xl/main:inline-flex",
+              playing &&
+                "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+            )}
+            onClick={() => onWide(!wide)}
+          >
+            {wide ? "Narrow view" : "Wide view"}
+          </Button>
+        </div>
       )}
       {!audioFailed ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -182,7 +210,7 @@ export function VideoPlayer({ video }: { video: VideoDetail }) {
             preload="metadata"
             src={api.audioUrl(video.id)}
             onError={() => setAudioFailed(true)}
-            className="h-9"
+            className="h-9 max-w-full"
           />
         </div>
       ) : (

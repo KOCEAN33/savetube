@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
 
 import { Clock } from "@/components/clock"
@@ -32,13 +32,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useDismiss } from "@/hooks/use-dismiss"
-import { api, mutations, type FormatRow, type FormatWatch } from "@/lib/api"
+import { useFormatWatch } from "@/hooks/use-format-watch"
+import { mutations, type FormatRow, type FormatWatch } from "@/lib/api"
 import { formatBytes, formatClock, formatDuration, formatKbps, signedSeconds } from "@/lib/format"
+import { formatList, KIND_ORDER, offeredUpgrades, type Kind } from "@/lib/format-watch"
 import { queryKeys } from "@/lib/query-keys"
-import { refetchMs } from "@/lib/refetch"
 import { cn } from "@/lib/utils"
-
-type Kind = FormatRow["kind"]
 
 const KIND_LABEL: Record<Kind, string> = { video: "Video", audio: "Audio" }
 
@@ -52,20 +51,6 @@ function resolution(row: FormatRow): string {
 function encodeSaving(sourceSize: number, resultSize: number): string {
   const saved = Math.round((1 - resultSize / sourceSize) * 100)
   return `file ${formatBytes(sourceSize)} → ${formatBytes(resultSize)} (-${saved}%)`
-}
-
-const KIND_ORDER: Kind[] = ["video", "audio"]
-
-// "AV1 (399) + Opus (251)": video first, an id the probe no longer lists as is.
-function formatList(ids: string[], formats: FormatRow[]): string {
-  return ids
-    .map(
-      (id) =>
-        formats.find((r) => r.format_id === id) ?? { format_id: id, codec: id, kind: "video" as Kind },
-    )
-    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
-    .map((r) => (r.codec === r.format_id ? r.format_id : `${r.codec} (${r.format_id})`))
-    .join(" + ")
 }
 
 // The one-line state of the collapsed card: stored codecs, then the replace
@@ -96,7 +81,7 @@ function summary(w: FormatWatch): string {
           : "replace queued, starts once no download waits"
     return [`stored ${stored || "-"} → ${target}, ${when}`, probed].join(" / ")
   }
-  const upgrades = w.formats.filter((row) => row.recommended && !row.is_stored)
+  const upgrades = offeredUpgrades(w)
   let upgrade = w.formats.length ? "no upgrade" : "no formats listed"
   if (upgrades.length) {
     upgrade = `upgrade: ${formatList(
@@ -129,19 +114,19 @@ function selection(w: FormatWatch, kind: Kind, chosen: string | undefined): stri
 // automatic watch probes for 7 days, and "Probe now" lists the formats of any
 // complete video. The pick of each kind carries a `recommended` badge. One
 // video and one audio format can replace the stored streams by hand.
-export function FormatWatchCard({ videoId }: { videoId: string }) {
+export function FormatWatchCard({
+  videoId,
+  open,
+  onOpen,
+}: {
+  videoId: string
+  open: boolean
+  onOpen: (open: boolean) => void
+}) {
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [chosen, setChosen] = useState<Partial<Record<Kind, string>>>({})
-  const watch = useQuery({
-    queryKey: queryKeys.formatWatch(videoId),
-    queryFn: () => api.formatWatch(videoId),
-    refetchInterval: (query) => {
-      const state = query.state.data?.replace?.state
-      return refetchMs(state === "queued" || state === "running")
-    },
-  })
+  const watch = useFormatWatch(videoId)
   const pick = useMutation({
     mutationFn: (body: { format_ids: string[]; confirm: boolean }) =>
       mutations.pickFormat(videoId, body),
@@ -159,29 +144,48 @@ export function FormatWatchCard({ videoId }: { videoId: string }) {
   // Null data is an answer: nothing listed yet.
   if (watch.data === undefined) return null
   const w = watch.data
-  const probeButton = (
-    <Button
-      size="sm"
-      variant="outline"
-      disabled={probe.isPending}
-      onClick={() => probe.mutate()}
-    >
-      {probe.isPending ? "Probing..." : "Probe now"}
-    </Button>
+  const header = (
+    <CardHeader>
+      <CardTitle>
+        <button
+          type="button"
+          className="flex items-center gap-1 hover:underline"
+          aria-expanded={open}
+          aria-controls="format-watch-details"
+          onClick={() => onOpen(!open)}
+        >
+          <ChevronRightIcon
+            className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")}
+          />
+          Formats
+        </button>
+      </CardTitle>
+      <CardDescription>
+        {w
+          ? summary(w)
+          : "No formats listed yet. A probe lists what YouTube offers for this video now."}
+      </CardDescription>
+      {open && (
+        <CardAction>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={probe.isPending}
+            onClick={() => probe.mutate()}
+          >
+            {probe.isPending ? "Probing..." : "Probe now"}
+          </Button>
+        </CardAction>
+      )}
+    </CardHeader>
   )
 
   if (!w) {
     return (
       <Card id="format-watch">
-        <CardHeader>
-          <CardTitle>Formats</CardTitle>
-          <CardDescription>
-            No formats listed yet. A probe lists what YouTube offers for this video now.
-          </CardDescription>
-          <CardAction>{probeButton}</CardAction>
-        </CardHeader>
-        {probe.isError && (
-          <CardContent>
+        {header}
+        {open && probe.isError && (
+          <CardContent id="format-watch-details">
             <ErrorBox error={probe.error} />
           </CardContent>
         )}
@@ -209,58 +213,37 @@ export function FormatWatchCard({ videoId }: { videoId: string }) {
 
   return (
     <Card id="format-watch">
-      <CardHeader>
-        <CardTitle>
-          <button
-            type="button"
-            className="flex items-center gap-1 hover:underline"
-            aria-expanded={open}
-            aria-controls="format-watch-details"
-            onClick={() => setOpen(!open)}
-          >
-            <ChevronRightIcon
-              className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")}
-            />
-            Formats
-          </button>
-        </CardTitle>
-        <CardDescription>{summary(w)}</CardDescription>
-        <CardAction>{probeButton}</CardAction>
-      </CardHeader>
-      {(open || probe.isError) && (
+      {header}
+      {open && (
         <CardContent id="format-watch-details" className="flex flex-col gap-4">
           {probe.isError && <ErrorBox error={probe.error} />}
-          {open && (
-            <>
-              <WatchStatus videoId={videoId} watch={w} />
-              {pick.isError && <ErrorBox error={pick.error} />}
-              {(["video", "audio"] as const).map((kind) => (
-                <FormatSection
-                  key={kind}
-                  kind={kind}
-                  watch={w}
-                  selected={selected[kind]}
-                  disabled={blocked || pick.isPending}
-                  onSelect={(id) => setChosen({ ...chosen, [kind]: id })}
-                />
-              ))}
-              <div className="flex flex-col gap-2">
-                {supersedable && (
-                  <p className="text-sm text-muted-foreground">
-                    The queued automatic replace ({w.replace?.format_id ?? "-"}) is cancelled
-                    and replaced by this pick.
-                  </p>
-                )}
-                <Button
-                  className="w-fit"
-                  disabled={blocked || pick.isPending || picked.length === 0}
-                  onClick={replace}
-                >
-                  {replaceLabel}
-                </Button>
-              </div>
-            </>
-          )}
+          <WatchStatus videoId={videoId} watch={w} />
+          {pick.isError && <ErrorBox error={pick.error} />}
+          {(["video", "audio"] as const).map((kind) => (
+            <FormatSection
+              key={kind}
+              kind={kind}
+              watch={w}
+              selected={selected[kind]}
+              disabled={blocked || pick.isPending}
+              onSelect={(id) => setChosen({ ...chosen, [kind]: id })}
+            />
+          ))}
+          <div className="flex flex-col gap-2">
+            {supersedable && (
+              <p className="text-sm text-muted-foreground">
+                The queued automatic replace ({w.replace?.format_id ?? "-"}) is cancelled
+                and replaced by this pick.
+              </p>
+            )}
+            <Button
+              className="w-fit"
+              disabled={blocked || pick.isPending || picked.length === 0}
+              onClick={replace}
+            >
+              {replaceLabel}
+            </Button>
+          </div>
         </CardContent>
       )}
       <Dialog open={confirming} onOpenChange={setConfirming}>
