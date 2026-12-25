@@ -37,7 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useDismiss } from "@/hooks/use-dismiss"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsStacked } from "@/hooks/use-mobile"
 import { usePageParam } from "@/hooks/use-page-param"
 import {
   api,
@@ -405,11 +405,26 @@ interface EncodeJobsProps extends EncodeJobActions {
   empty: string
 }
 
-function EncodeJobs(props: EncodeJobsProps) {
-  return useIsMobile() ? <EncodeJobsStack {...props} /> : <EncodeJobsTable {...props} />
+interface EncodeRowsProps extends EncodeJobsProps {
+  // The ids of the opened rows.
+  open: Set<number>
+  onToggle: (id: number) => void
 }
 
-function EncodeJobsStack({ label, jobs, empty, ...actions }: EncodeJobsProps) {
+function EncodeJobs(props: EncodeJobsProps) {
+  const isStacked = useIsStacked()
+  // Outlives the layout swap, like the open rows of `JobList`.
+  const [open, setOpen] = useState<Set<number>>(new Set())
+  function toggle(id: number) {
+    const next = new Set(open)
+    if (!next.delete(id)) next.add(id)
+    setOpen(next)
+  }
+  const Rows = isStacked ? EncodeJobsStack : EncodeJobsTable
+  return <Rows {...props} open={open} onToggle={toggle} />
+}
+
+function EncodeJobsStack({ label, jobs, empty, open, onToggle, ...actions }: EncodeRowsProps) {
   return (
     <StackedList label={label} empty={empty}>
       {jobs.map((j) => (
@@ -432,15 +447,16 @@ function EncodeJobsStack({ label, jobs, empty, ...actions }: EncodeJobsProps) {
           }
           details={hasFailureReason(j) ? <FailureDetails job={j} /> : undefined}
           detailsLabel={`Failure details of ${j.title}`}
+          open={open.has(j.id)}
+          onToggle={() => onToggle(j.id)}
         />
       ))}
     </StackedList>
   )
 }
 
-function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
+function EncodeJobsTable({ label, jobs, empty, open, onToggle, ...actions }: EncodeRowsProps) {
   const id = useId()
-  const [open, setOpen] = useState<Set<number>>(new Set())
   const columns = 6
   return (
     <Table aria-label={label} className="min-w-4xl table-fixed">
@@ -468,12 +484,6 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
           const expandable = hasFailureReason(j)
           const expanded = expandable && open.has(j.id)
           const detailsId = `${id}-${j.id}`
-          function toggle() {
-            const next = new Set(open)
-            if (expanded) next.delete(j.id)
-            else next.add(j.id)
-            setOpen(next)
-          }
           return (
             <Fragment key={j.id}>
               <TableRow
@@ -481,7 +491,7 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
                 onClick={
                   expandable
                     ? (e: MouseEvent) => {
-                        if (!(e.target as HTMLElement).closest("a, button")) toggle()
+                        if (!(e.target as HTMLElement).closest("a, button")) onToggle(j.id)
                       }
                     : undefined
                 }
@@ -517,7 +527,7 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
                         label={`Failure details of ${j.title}`}
                         open={expanded}
                         controls={detailsId}
-                        onToggle={toggle}
+                        onToggle={() => onToggle(j.id)}
                       />
                     )}
                   </div>
