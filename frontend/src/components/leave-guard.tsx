@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { UnsavedFormsContext } from "@/hooks/use-unsaved-changes"
 
-// Asks before a page with unsaved changes goes, by a link, by back, or by closing
+// Asks before a form with unsaved changes goes, by a link, by back, or by closing
 // or reloading the tab. One guard serves every form, because the router holds
 // only one blocker: https://reactrouter.com/api/hooks/useBlocker
 export function LeaveGuard({
@@ -23,14 +23,20 @@ export function LeaveGuard({
   signedOut: boolean
   children: ReactNode
 }) {
-  const [forms, setForms] = useState(0)
-  const changeCount = useCallback((change: number) => setForms((n) => n + change), [])
-  const unsaved = forms > 0
-  // A new search on the same path, such as a list's next page, keeps the page and its forms.
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      unsaved && currentLocation.pathname !== nextLocation.pathname,
-  )
+  // Each form's search parameters whose change unmounts it.
+  const [forms, setForms] = useState<{ unmountedBy: readonly string[] }[]>([])
+  const register = useCallback((unmountedBy: readonly string[]) => {
+    const form = { unmountedBy }
+    setForms((now) => [...now, form])
+    return () => setForms((now) => now.filter((f) => f !== form))
+  }, [])
+  const unsaved = forms.length > 0
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (currentLocation.pathname !== nextLocation.pathname) return unsaved
+    const now = new URLSearchParams(currentLocation.search)
+    const next = new URLSearchParams(nextLocation.search)
+    return forms.some((f) => f.unmountedBy.some((name) => now.get(name) !== next.get(name)))
+  })
 
   useEffect(() => {
     if (!unsaved) return
@@ -40,7 +46,7 @@ export function LeaveGuard({
   }, [unsaved])
 
   return (
-    <UnsavedFormsContext value={changeCount}>
+    <UnsavedFormsContext value={register}>
       {children}
       <Dialog
         open={blocker.state === "blocked" && !signedOut}

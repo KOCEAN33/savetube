@@ -1,16 +1,21 @@
 import { createContext, useContext, useEffect } from "react"
 
-// Adds to the number of forms with unsaved changes that the leave guard holds.
-export const UnsavedFormsContext = createContext<(change: number) => void>(() => {
-  throw new Error("useUnsavedChanges needs a LeaveGuard above it")
-})
+// Registers a form with unsaved changes at the leave guard, with the search parameters
+// whose change unmounts it, and returns how to take it off. Null outside the guard: the
+// add-channel dialog drops its fields when the user closes it.
+export const UnsavedFormsContext = createContext<
+  ((unmountedBy: readonly string[]) => () => void) | null
+>(null)
 
-// While `unsaved` is true, the LeaveGuard above asks before the page goes.
+// The search parameters that swap the part of the page around a form. A new value of any
+// other one, such as a list's page, keeps the form.
+export const UnmountedByContext = createContext<readonly string[]>([])
+
+// While `unsaved` is true, the LeaveGuard above asks before the form goes.
 export function useUnsavedChanges(unsaved: boolean) {
-  const changeCount = useContext(UnsavedFormsContext)
+  const register = useContext(UnsavedFormsContext)
+  const unmountedBy = useContext(UnmountedByContext)
   useEffect(() => {
-    if (!unsaved) return
-    changeCount(1)
-    return () => changeCount(-1)
-  }, [unsaved, changeCount])
+    if (unsaved) return register?.(unmountedBy)
+  }, [unsaved, register, unmountedBy])
 }
