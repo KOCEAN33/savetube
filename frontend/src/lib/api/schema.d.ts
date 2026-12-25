@@ -429,27 +429,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/retry-failed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Retry Failed
-         * @description Retry every job POST /api/jobs/{id}/retry takes, of one channel with
-         *     `channel_id`. Returns the new jobs' ids.
-         */
-        post: operations["retry_failed_api_jobs_retry_failed_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/jobs/counts": {
         parameters: {
             query?: never;
@@ -2927,39 +2906,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: number;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    retry_failed_api_jobs_retry_failed_post: {
-        parameters: {
-            query?: {
-                channel_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: number[];
                     };
                 };
             };
