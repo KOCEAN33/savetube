@@ -57,7 +57,7 @@ function WaitingSource({ source }: { source: Source }) {
         )}
         {poll.error && <span className="text-xs text-destructive">{poll.error.message}</span>}
       </div>
-      {source.enabled && (
+      {source.enabled && error && (
         <Button variant="outline" size="sm" disabled={poll.isPending} onClick={() => poll.mutate()}>
           {poll.isPending ? "Polling" : "Poll now"}
         </Button>
