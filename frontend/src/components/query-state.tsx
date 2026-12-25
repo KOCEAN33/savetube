@@ -1,21 +1,29 @@
 import { useState, type ReactNode } from "react"
 import type { UseQueryResult } from "@tanstack/react-query"
 import { ChevronRightIcon } from "lucide-react"
+import { cn } from "cn"
 
 import { Skeleton } from "@/components/ui/skeleton"
+import { loadFailed } from "@/lib/load-state"
 
+// A failed load renders nothing here: the layout's LoadNotice names it once per
+// page. Data on screen stays through a failed refetch.
 export function QueryState<T>({
   query,
   children,
+  className = "h-32",
 }: {
   query: UseQueryResult<T>
   children: (data: T) => ReactNode
+  // The size of the loading placeholder.
+  className?: string
 }) {
-  if (query.isPending) return <Skeleton className="h-32 w-full" />
-  if (query.isError) return <ErrorBox error={query.error} />
-  return <>{children(query.data)}</>
+  if (query.data !== undefined) return <>{children(query.data)}</>
+  if (loadFailed(query)) return null
+  return <Skeleton className={cn("w-full", className)} />
 }
 
+// The error of something the user did, next to it.
 export function ErrorBox({ error }: { error: Error }) {
   return (
     <div className="rounded-lg border border-destructive/50 p-4 text-sm text-destructive">
@@ -41,13 +49,21 @@ export function PageSection({
   actions?: ReactNode
   children: ReactNode
 }) {
+  // Without its data the section goes, unless its actions could be what failed the load.
   return (
-    <section className="flex flex-col gap-3">
+    <section
+      className={cn(
+        "flex flex-col gap-3",
+        !actions && "has-[>[data-slot=section-body]:empty]:hidden",
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{title}</h2>
         {actions}
       </div>
-      <div className="overflow-hidden rounded-lg border">{children}</div>
+      <div data-slot="section-body" className="overflow-hidden rounded-lg border empty:hidden">
+        {children}
+      </div>
     </section>
   )
 }

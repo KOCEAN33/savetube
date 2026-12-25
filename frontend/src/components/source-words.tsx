@@ -2,14 +2,19 @@ import { useState, type KeyboardEvent, type ReactNode } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { MinusIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { ErrorBox } from "@/components/query-state"
+import { ErrorBox, QueryState } from "@/components/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDebounced } from "@/hooks/use-debounced"
-import { api, type TitleWord, type TitleWords } from "@/lib/api"
+import {
+  api,
+  type TitlePreview as TitlePreviewData,
+  type TitleWord,
+  type TitleWords,
+} from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { MAX_WORD_LENGTH, MAX_WORDS, addWord, type WordList } from "@/lib/words"
 
@@ -119,10 +124,17 @@ export function WordSuggestions({
 
   let body = empty
   if (channelId !== null) {
-    if (words.isPending) body = <Skeleton className="h-16 w-full" />
-    else if (words.isError) body = <ErrorBox error={words.error} />
-    else if (words.data.length > 0)
-      body = <SuggestionChips words={words.data} onAdd={onAdd} disabled={disabled} present={present} />
+    body = (
+      <QueryState query={words} className="h-16">
+        {(data) =>
+          data.length === 0 ? (
+            empty
+          ) : (
+            <SuggestionChips words={data} onAdd={onAdd} disabled={disabled} present={present} />
+          )
+        }
+      </QueryState>
+    )
   }
 
   return (
@@ -205,21 +217,16 @@ export function TitlePreview({ sourceId, words }: { sourceId: number; words: Tit
     placeholderData: keepPreviousData,
   })
 
-  let content
-  if (preview.isPending) content = <Skeleton className="h-24 w-full" />
-  else if (preview.isError) content = <ErrorBox error={preview.error} />
-  else if (preview.data.total === 0)
-    content = (
+  const content = (data: TitlePreviewData) =>
+    data.total === 0 ? (
       <p className="text-xs text-muted-foreground">No titles yet. The preview fills after the first poll.</p>
-    )
-  else
-    content = (
+    ) : (
       <>
         <p className="text-sm">
-          kept {preview.data.kept} of {preview.data.total}
+          kept {data.kept} of {data.total}
         </p>
         <ul className="max-h-72 overflow-y-auto rounded-md border text-xs">
-          {preview.data.titles.map((t) => (
+          {data.titles.map((t) => (
             <li
               key={t.video_id}
               className={
@@ -241,9 +248,11 @@ export function TitlePreview({ sourceId, words }: { sourceId: number; words: Tit
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">
-        Preview{preview.isFetching && !preview.isPending ? " (updating)" : ""}
+        Preview{preview.isFetching && preview.data ? " (updating)" : ""}
       </span>
-      {content}
+      <QueryState query={preview} className="h-24">
+        {content}
+      </QueryState>
     </div>
   )
 }

@@ -5,9 +5,8 @@ import { Link } from "react-router"
 
 import { Clock } from "@/components/clock"
 import { Pagination } from "@/components/pagination"
-import { ErrorBox } from "@/components/query-state"
+import { QueryState } from "@/components/query-state"
 import { Badge } from "@/components/ui/badge"
-import { Skeleton } from "@/components/ui/skeleton"
 import { VideoYouTubeLink } from "@/components/youtube-link"
 import { usePageParam } from "@/hooks/use-page-param"
 import { api, type Source, type Video, type VideoOrder, type VideoType } from "@/lib/api"
@@ -160,28 +159,35 @@ export function StoredVideos({
 }) {
   const [page, setPage] = usePageParam(pageKey)
   const query = useStoredVideos(scope, q, order, page)
-  if (query.isPending) return <Skeleton className="h-48 w-full" />
-  if (query.isError) return <ErrorBox error={query.error} />
-  const { items: videos, total } = query.data
-  if (total === 0)
-    return (
-      <p className="p-6 text-center text-sm text-muted-foreground">
-        {q ? `No stored video matches "${q}".` : "No video is stored here yet."}
-      </p>
-    )
   return (
-    <div className="flex flex-col">
-      {tiles ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 p-3">
-          {videos.map((v) => (
-            <ShortTile key={v.id} video={v} />
-          ))}
-        </div>
-      ) : (
-        <VideoRows videos={videos} total={total} />
-      )}
-      <Pagination page={page} total={total} pageSize={PAGE} onPage={setPage} label="Video pages" />
-    </div>
+    <QueryState query={query} className="h-48">
+      {({ items: videos, total }) =>
+        total === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">
+            {q ? `No stored video matches "${q}".` : "No video is stored here yet."}
+          </p>
+        ) : (
+          <div className="flex flex-col">
+            {tiles ? (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 p-3">
+                {videos.map((v) => (
+                  <ShortTile key={v.id} video={v} />
+                ))}
+              </div>
+            ) : (
+              <VideoRows videos={videos} total={total} />
+            )}
+            <Pagination
+              page={page}
+              total={total}
+              pageSize={PAGE}
+              onPage={setPage}
+              label="Video pages"
+            />
+          </div>
+        )
+      }
+    </QueryState>
   )
 }
 

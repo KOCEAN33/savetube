@@ -23,6 +23,7 @@ import { ChannelYouTubeLink, VideoYouTubeLink } from "@/components/youtube-link"
 import { api, mutations, type VideoDetail } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { formatBytes, formatCount, formatDuration, formatUploadDate } from "@/lib/format"
+import { retryFailedMs } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 
 function infoString(info: VideoDetail["info"], key: string): string | null {
@@ -106,7 +107,7 @@ export function VideoDetailPage() {
   const video = useQuery({
     queryKey: queryKeys.video(id),
     queryFn: () => api.video(id),
-    refetchInterval: (q) => (q.state.data?.state === "staged" ? IDLE_REFETCH_MS : false),
+    refetchInterval: (q) => (q.state.data?.state === "staged" ? IDLE_REFETCH_MS : retryFailedMs(q)),
   })
 
   return (

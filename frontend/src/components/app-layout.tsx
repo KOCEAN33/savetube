@@ -1,21 +1,22 @@
 import { useEffect, useState, type CSSProperties } from "react"
-import { useQuery } from "@tanstack/react-query"
 import { Link, Outlet, useRouteError, useSearchParams } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { DownloadBlocks } from "@/components/download-blocks"
+import { LoadNotice } from "@/components/load-notice"
 import { LoginWall } from "@/components/login-wall"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { api, ApiError, AUTH_ERROR_PARAM } from "@/lib/api"
-import { queryKeys } from "@/lib/query-keys"
+import { useMe } from "@/hooks/use-me"
+import { AUTH_ERROR_PARAM } from "@/lib/api"
+import { loadFailed } from "@/lib/load-state"
 import { getSidebarOpen, setSidebarOpen } from "@/lib/sidebar"
 
 export function AppLayout() {
-  const me = useQuery({ queryKey: queryKeys.me(), queryFn: api.me })
+  const me = useMe()
   const [search, setSearch] = useSearchParams()
   const [sidebarOpen, setOpen] = useState(getSidebarOpen)
-  const signedIn = me.isSuccess
+  const signedIn = Boolean(me.data)
 
   // A repeated callback after a successful login lands here signed in, with an
   // error the user need not see.
@@ -26,9 +27,9 @@ export function AppLayout() {
     }
   }, [signedIn, search, setSearch])
 
-  if (me.error instanceof ApiError && me.error.status === 401) return <LoginWall />
+  if (me.data === null) return <LoginWall />
   // The pages would only show their own "Not signed in" errors meanwhile.
-  if (me.isPending) return null
+  if (me.data === undefined && !loadFailed(me)) return null
 
   return (
     <SidebarProvider
@@ -50,6 +51,7 @@ export function AppLayout() {
       <SidebarInset className="min-w-0">
         <SiteHeader />
         <DownloadBlocks />
+        <LoadNotice />
         <div className="@container/main flex flex-1 flex-col">
           <Outlet />
         </div>

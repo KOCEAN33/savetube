@@ -4,7 +4,7 @@ import { ArrowDownIcon, ArrowUpIcon, SearchIcon } from "lucide-react"
 import { useParams, useSearchParams } from "react-router"
 
 import { PlaylistFolds, StoredVideos } from "@/components/channel-videos"
-import { ErrorBox, Page } from "@/components/query-state"
+import { Page } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -13,6 +13,7 @@ import { useDebounced } from "@/hooks/use-debounced"
 import { api, type Channel, type Source, type VideoOrder, type VideoType } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { formatCount } from "@/lib/format"
+import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { ChannelHeader } from "@/pages/channel/channel-header"
 import { DownloadsTab } from "@/pages/channel/downloads-tab"
@@ -151,7 +152,7 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
       {tab === "downloads" ? (
         <DownloadsTab channel={channel} sources={sources} />
       ) : (
-        <div className="overflow-hidden rounded-lg border">
+        <div className="overflow-hidden rounded-lg border empty:hidden">
           {type ? (
             <StoredVideos
               scope={{ listedBy: channel.id, type }}
@@ -179,14 +180,14 @@ export function ChannelPage() {
   const channel = channels.data?.find((c) => c.id === id)
   const own = sources.data?.filter((s) => s.channel_id === id) ?? []
 
-  if (channels.isPending || sources.isPending)
+  if (!channels.data || !sources.data) {
+    if (loadFailed(channels) || loadFailed(sources)) return null
     return (
       <Page>
         <Skeleton className="h-64 w-full" />
       </Page>
     )
-  if (channels.isError) return <Page><ErrorBox error={channels.error} /></Page>
-  if (sources.isError) return <Page><ErrorBox error={sources.error} /></Page>
+  }
   if (!channel)
     return (
       <Page>

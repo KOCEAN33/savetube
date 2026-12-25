@@ -4,13 +4,13 @@ import { lazy, Suspense, type ReactNode } from "react"
 import { AttentionCard } from "@/components/attention-card"
 import { DataTable } from "@/components/data-table"
 import { DownloadsCard } from "@/components/downloads-card"
-import { ErrorBox } from "@/components/query-state"
 import { RecordingCard } from "@/components/recorders"
 import { SectionCards } from "@/components/section-cards"
 import { SourcesWaitingCard } from "@/components/sources-waiting-card"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
+import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 
 // recharts is large, so the chart is its own chunk and the cards render first.
@@ -40,18 +40,8 @@ function Statistics({ downloads }: { downloads: ReactNode }) {
   const summary = useQuery({ queryKey: queryKeys.statsSummary(), queryFn: api.statsSummary })
   const daily = useQuery({ queryKey: queryKeys.statsDaily(90), queryFn: () => api.statsDaily(90) })
 
-  const error = summary.error ?? daily.error
-  if (error) {
-    return (
-      <>
-        <div className="px-4 lg:px-6">
-          <ErrorBox error={error} />
-        </div>
-        {downloads}
-      </>
-    )
-  }
   if (!summary.data || !daily.data) {
+    if (loadFailed(summary) || loadFailed(daily)) return downloads
     return (
       <>
         <div className="flex flex-col gap-6 px-4 lg:px-6">

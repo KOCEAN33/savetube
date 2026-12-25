@@ -10,6 +10,7 @@ import { RouterProvider } from "react-router"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ApiError } from "@/lib/api"
+import { isPermanent, retryFailedMs } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { router } from "@/router"
 import "./index.css"
@@ -33,8 +34,8 @@ const queryClient: QueryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       // A 4xx will not change on retry. A 401 shows the login wall.
-      retry: (failureCount, error) =>
-        !(error instanceof ApiError && error.status < 500) && failureCount < 2,
+      retry: (failureCount, error) => !isPermanent(error) && failureCount < 2,
+      refetchInterval: retryFailedMs,
     },
   },
 })

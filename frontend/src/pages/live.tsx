@@ -43,17 +43,23 @@ export function LivePage() {
 
   return (
     <Page>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Watching for lives:</span>
-        {watched.length === 0 && <span>no channel. Turn on live recording on a channel page.</span>}
-        {watched.map((c) => (
-          <Badge key={c.id} variant="outline" className="max-w-full shrink" asChild>
-            <Link to={`/channels/${encodeURIComponent(c.id)}`} title={c.name}>
-              <span className="truncate">{c.name}</span>
-            </Link>
-          </Badge>
-        ))}
-      </div>
+      <QueryState query={channels} className="h-5">
+        {() => (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Watching for lives:</span>
+            {watched.length === 0 && (
+              <span>no channel. Turn on live recording on a channel page.</span>
+            )}
+            {watched.map((c) => (
+              <Badge key={c.id} variant="outline" className="max-w-full shrink" asChild>
+                <Link to={`/channels/${encodeURIComponent(c.id)}`} title={c.name}>
+                  <span className="truncate">{c.name}</span>
+                </Link>
+              </Badge>
+            ))}
+          </div>
+        )}
+      </QueryState>
       <RecordingNowSection />
       <ScheduledSection />
       <PageSection

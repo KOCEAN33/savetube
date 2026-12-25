@@ -178,8 +178,8 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
         {saveChannel.isError && <ErrorBox error={saveChannel.error} />}
         {saveGlobal.isError && <ErrorBox error={saveGlobal.error} />}
         <p className="text-xs text-muted-foreground">
-          Global words also apply: include {globalWords.data?.include_words.join(", ") || "none"},
-          exclude {globalWords.data?.exclude_words.join(", ") || "none"}.{" "}
+          {globalWords.data &&
+            `Global words also apply: include ${globalWords.data.include_words.join(", ") || "none"}, exclude ${globalWords.data.exclude_words.join(", ") || "none"}. `}
           <Link className="underline" to="/settings">
             Edit them in Settings.
           </Link>

@@ -15,6 +15,7 @@ import {
 import { api, mutations } from "@/lib/api"
 import { DOWNLOAD_KINDS, IDLE_REFETCH_MS } from "@/lib/constants"
 import { formatBytes } from "@/lib/format"
+import { loadFailed } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { refetchMs } from "@/lib/refetch"
 
@@ -67,6 +68,7 @@ export function DownloadsCard() {
     refetchInterval: refetchMs(busy),
   })
   const running = active.data ?? []
+  if (loadFailed(active) && loadFailed(counts)) return null
 
   return (
     <Card className="gap-0 py-0">
@@ -75,7 +77,7 @@ export function DownloadsCard() {
         <CardDescription>
           {counts.data
             ? `${counts.data.running} running, ${counts.data.queued} queued`
-            : "Loading"}
+            : !loadFailed(counts) && "Loading"}
         </CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" asChild>

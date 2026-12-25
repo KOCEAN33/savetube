@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query"
 import { EllipsisVerticalIcon, LogOutIcon } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -14,10 +13,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { api, type Me } from "@/lib/api"
-import { queryKeys } from "@/lib/query-keys"
+import { useMe } from "@/hooks/use-me"
+import type { Me } from "@/lib/api"
 
-function initials(me: Me | undefined): string {
+function initials(me: Me | null | undefined): string {
   const source = me?.name || me?.email || me?.sub || "?"
   return source
     .split(/[\s@._-]+/)
@@ -27,7 +26,7 @@ function initials(me: Me | undefined): string {
     .join("")
 }
 
-function UserSummary({ me }: { me: Me | undefined }) {
+function UserSummary({ me }: { me: Me | null | undefined }) {
   return (
     <>
       <Avatar className="h-8 w-8 rounded-lg">
@@ -35,7 +34,7 @@ function UserSummary({ me }: { me: Me | undefined }) {
       </Avatar>
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-medium">
-          {me ? (me.name ?? me.sub) : "Loading"}
+          {me ? (me.name ?? me.sub) : "Account"}
         </span>
         <span className="truncate text-xs text-muted-foreground">
           {me?.email ?? ""}
@@ -47,7 +46,7 @@ function UserSummary({ me }: { me: Me | undefined }) {
 
 export function NavUser() {
   const { isMobile } = useSidebar()
-  const { data: me } = useQuery({ queryKey: queryKeys.me(), queryFn: api.me })
+  const { data: me } = useMe()
 
   return (
     <SidebarMenu>

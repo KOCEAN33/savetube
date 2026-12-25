@@ -41,7 +41,7 @@ export function NavChannels() {
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Channels ({tracked.length})</SidebarGroupLabel>
+      <SidebarGroupLabel>Channels{channels.data && ` (${tracked.length})`}</SidebarGroupLabel>
       <SidebarGroupAction title="Add channel" onClick={() => setAdding(true)}>
         <PlusIcon />
         <span className="sr-only">Add channel</span>
@@ -73,10 +73,7 @@ export function NavChannels() {
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
-        {channels.isError && (
-          <p className="px-2 text-xs text-destructive">{channels.error.message}</p>
-        )}
-        {channels.isSuccess && shown.length === 0 && (
+        {channels.data && shown.length === 0 && (
           <p className="px-2 text-xs text-muted-foreground">
             {tracked.length === 0 ? "No channels yet. Add one with +." : "No channel matches."}
           </p>

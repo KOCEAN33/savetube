@@ -156,8 +156,8 @@ export function FormatWatchCard({ videoId }: { videoId: string }) {
     onSuccess: (updated) => queryClient.setQueryData(queryKeys.formatWatch(videoId), updated),
   })
 
-  if (watch.isError) return <ErrorBox error={watch.error} />
-  if (watch.isPending) return null
+  // Null data is an answer: nothing listed yet.
+  if (watch.data === undefined) return null
   const w = watch.data
   const probeButton = (
     <Button
