@@ -1,10 +1,20 @@
-import { Fragment, useState, type FormEvent, type MouseEvent } from "react"
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Fragment, useId, useState, type MouseEvent } from "react"
+import { flushSync } from "react-dom"
+import {
+  keepPreviousData,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query"
 import { Link } from "react-router"
 
 import { Clock } from "@/components/clock"
+import { DetailsButton } from "@/components/details-button"
 import { Pagination } from "@/components/pagination"
 import { ErrorBox, Page, PageSection, QueryState } from "@/components/query-state"
+import { SettingsForm } from "@/components/settings-form"
 import { WordListEditor } from "@/components/source-words"
 import { StackedList, StackedRow } from "@/components/stacked-list"
 import { Badge } from "@/components/ui/badge"
@@ -123,143 +133,169 @@ function settingsOf(e: Encode): EncodeSettingsIn {
   }
 }
 
-// The switch saves on change, like the download pause. The options save with
-// the button, so a half-typed number never queues a job.
-function EncodeSettingsForm({
+// The switch and the values on one line, and the form it opens. The switch saves
+// on change, like the download pause. The values save with the form, so a
+// half-typed number never queues a job.
+function EncodeSettings({
   encode,
+  queryKey,
   save,
 }: {
   encode: Encode
-  save: {
-    isPending: boolean
-    isSuccess: boolean
-    mutate: (body: EncodeSettingsIn) => void
-  }
+  queryKey: QueryKey
+  save: (body: EncodeSettingsIn) => Promise<Encode>
 }) {
-  const [form, setForm] = useState(() => toForm(encode))
-  const [invalid, setInvalid] = useState<string | null>(null)
-
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    const options = toOptions(form)
-    if (typeof options === "string") {
-      setInvalid(options)
-      return
-    }
-    setInvalid(null)
-    save.mutate({ enabled: encode.enabled, ...options })
-  }
+  const queryClient = useQueryClient()
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const toggle = useMutation({
+    mutationKey: queryKey,
+    mutationFn: (enabled: boolean) => save({ ...settingsOf(encode), enabled }),
+    onSuccess: (updated) => queryClient.setQueryData(queryKey, updated),
+  })
+  const saving = useIsMutating({ mutationKey: queryKey }) > 0
+  const fps = encode.fps_cap === null ? "source fps" : `${encode.fps_cap} fps`
 
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <p className="text-sm text-muted-foreground">
-        Queues stored H.264 and VP9 videos for the external AV1 encoder.
-      </p>
-      <div className="flex items-center gap-2">
+    <div className="border-b">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         <Switch
           id="encode-enabled"
+          aria-label="Re-encoding"
           checked={encode.enabled}
-          disabled={save.isPending}
-          onCheckedChange={(enabled) => save.mutate({ ...settingsOf(encode), enabled })}
+          disabled={saving}
+          onCheckedChange={(enabled) => toggle.mutate(enabled)}
         />
-        <Label htmlFor="encode-enabled">Re-encode</Label>
+        <Label htmlFor="encode-enabled">Re-encoding is {encode.enabled ? "on" : "off"}</Label>
+        <span className="text-sm text-muted-foreground tabular-nums">
+          {encode.tune}, CQ {encode.cq}, {fps}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          Edit settings
+        </Button>
       </div>
-      <form onSubmit={submit} className="flex max-w-xl flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="encode-tune">Tune</Label>
-            <Select
-              value={form.tune}
-              onValueChange={(tune) => setForm({ ...form, tune: tune as EncodeTune })}
-            >
-              <SelectTrigger id="encode-tune" className="w-24">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TUNES.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {t}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="encode-cq">CQ</Label>
-            <Input
-              id="encode-cq"
-              type="number"
-              min={1}
-              max={63}
-              step={1}
-              required
-              className="w-24"
-              value={form.cq}
-              onChange={(e) => setForm({ ...form, cq: e.target.value })}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="encode-fps-cap">FPS cap</Label>
-            <Input
-              id="encode-fps-cap"
-              type="number"
-              min={0}
-              step="any"
-              placeholder="source"
-              className="w-28"
-              value={form.fps_cap}
-              onChange={(e) => setForm({ ...form, fps_cap: e.target.value })}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="encode-still-fps-cap">Still FPS cap</Label>
-            <Input
-              id="encode-still-fps-cap"
-              type="number"
-              min={0}
-              step="any"
-              placeholder="source"
-              className="w-28"
-              value={form.still_fps_cap}
-              onChange={(e) => setForm({ ...form, still_fps_cap: e.target.value })}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="encode-motion-threshold">Motion threshold</Label>
-            <Input
-              id="encode-motion-threshold"
-              type="number"
-              min={0}
-              step="any"
-              placeholder="off"
-              className="w-28"
-              value={form.motion_threshold}
-              onChange={(e) => setForm({ ...form, motion_threshold: e.target.value })}
-            />
-          </div>
+      {toggle.isError && (
+        <div className="px-4 pb-3">
+          <ErrorBox error={toggle.error} />
         </div>
-        <WordListEditor
-          id="encode-still-words"
-          label="Still words"
-          hint="A title that contains any of these takes the still FPS cap."
-          words={form.still_words}
-          onChange={(still_words) => setForm({ ...form, still_words })}
-        />
-        <WordListEditor
-          id="encode-still-exclude-words"
-          label="Still exclude words"
-          hint="A title that contains any of these never counts as still."
-          words={form.still_exclude_words}
-          onChange={(still_exclude_words) => setForm({ ...form, still_exclude_words })}
-        />
-        {invalid && <ErrorBox error={new Error(invalid)} />}
-        <div className="flex items-center gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            Save
-          </Button>
-          {save.isSuccess && <span className="text-xs text-muted-foreground">Saved.</span>}
-        </div>
-      </form>
+      )}
+      <SettingsForm
+        stored={toForm(encode)}
+        toBody={(form) => {
+          const options = toOptions(form)
+          return typeof options === "string" ? options : { enabled: encode.enabled, ...options }
+        }}
+        save={save}
+        queryKey={queryKey}
+      >
+        {(form, change) => (
+          // Folding hides the fields and keeps what they hold. The browser reports an
+          // invalid field only where it shows, so a save opens them first.
+          <div
+            id={id}
+            hidden={!open}
+            className="border-t p-4"
+            onInvalidCapture={() => flushSync(() => setOpen(true))}
+          >
+            <div className="flex max-w-3xl flex-col gap-4">
+              <div className="flex flex-wrap items-end gap-4">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="encode-tune">Tune</Label>
+                  <Select
+                    value={form.tune}
+                    onValueChange={(tune) => change({ tune: tune as EncodeTune })}
+                  >
+                    <SelectTrigger id="encode-tune" className="w-24">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TUNES.map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {t}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="encode-cq">CQ</Label>
+                  <Input
+                    id="encode-cq"
+                    type="number"
+                    min={1}
+                    max={63}
+                    step={1}
+                    required
+                    className="w-24"
+                    value={form.cq}
+                    onChange={(e) => change({ cq: e.target.value })}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="encode-fps-cap">FPS cap</Label>
+                  <Input
+                    id="encode-fps-cap"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="source"
+                    className="w-28"
+                    value={form.fps_cap}
+                    onChange={(e) => change({ fps_cap: e.target.value })}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="encode-still-fps-cap">Still FPS cap</Label>
+                  <Input
+                    id="encode-still-fps-cap"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="source"
+                    className="w-28"
+                    value={form.still_fps_cap}
+                    onChange={(e) => change({ still_fps_cap: e.target.value })}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="encode-motion-threshold">Motion threshold</Label>
+                  <Input
+                    id="encode-motion-threshold"
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="off"
+                    className="w-28"
+                    value={form.motion_threshold}
+                    onChange={(e) => change({ motion_threshold: e.target.value })}
+                  />
+                </div>
+              </div>
+              <WordListEditor
+                id="encode-still-words"
+                label="Still words"
+                hint="A title that contains any of these takes the still FPS cap."
+                words={form.still_words}
+                onChange={(still_words) => change({ still_words })}
+              />
+              <WordListEditor
+                id="encode-still-exclude-words"
+                label="Still exclude words"
+                hint="A title that contains any of these never counts as still."
+                words={form.still_exclude_words}
+                onChange={(still_exclude_words) => change({ still_exclude_words })}
+              />
+            </div>
+          </div>
+        )}
+      </SettingsForm>
     </div>
   )
 }
@@ -279,20 +315,17 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
 }
 
 function SummaryStats({ summary: s }: { summary: EncodeSummary }) {
-  const percent = s.source_bytes > 0 ? Math.round((s.saved_bytes / s.source_bytes) * 100) : null
+  const detail: string[] = []
+  if (s.source_bytes > 0)
+    detail.push(
+      `${Math.round((s.saved_bytes / s.source_bytes) * 100)}% of ${formatBytes(s.source_bytes)}`,
+    )
+  if (s.held_bytes > 0) detail.push(`${formatBytes(s.held_bytes)} held until originals expire`)
   return (
-    <dl className="grid grid-cols-2 gap-4 p-4 md:grid-cols-4">
-      <Stat
-        label="Space saved"
-        value={formatBytes(s.saved_bytes)}
-        detail={[
-          percent === null ? "No result yet" : `${percent}% of ${formatBytes(s.source_bytes)}`,
-          `${formatBytes(s.held_bytes)} held until originals expire`,
-        ]}
-      />
-      <Stat label="Succeeded" value={formatCount(s.succeeded)} />
+    <dl className="flex flex-wrap gap-x-14 gap-y-4 p-4">
+      <Stat label="Space saved" value={formatBytes(s.saved_bytes)} detail={detail} />
+      <Stat label="Waiting" value={formatCount(s.open)} />
       <Stat label="Failed" value={formatCount(s.failed)} />
-      <Stat label="Queued or claimed" value={formatCount(s.open)} />
     </dl>
   )
 }
@@ -397,6 +430,7 @@ function EncodeJobsStack({ label, jobs, empty, ...actions }: EncodeJobsProps) {
 }
 
 function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
+  const id = useId()
   const [open, setOpen] = useState<Set<number>>(new Set())
   const columns = 6
   return (
@@ -404,11 +438,11 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
       <TableHeader className="bg-muted">
         <TableRow>
           <TableHead>Video</TableHead>
-          <TableHead className="w-40">State</TableHead>
-          <TableHead className="w-48">Size</TableHead>
+          <TableHead className="w-36">State</TableHead>
+          <TableHead className="w-44">Size</TableHead>
           <TableHead className="w-28">Queued</TableHead>
           <TableHead className="w-28">Finished</TableHead>
-          <TableHead className="w-48" />
+          <TableHead className="w-56" />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -420,11 +454,12 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
           </TableRow>
         )}
         {jobs.map((j) => {
-          // A click on a failed row opens its reason and log_tail below it.
+          // The button opens the reason and log_tail below the row, and so does a
+          // click anywhere else on it.
           const expandable = hasFailureReason(j)
           const expanded = expandable && open.has(j.id)
-          function toggle(e: MouseEvent) {
-            if ((e.target as HTMLElement).closest("a, button")) return
+          const detailsId = `${id}-${j.id}`
+          function toggle() {
             const next = new Set(open)
             if (expanded) next.delete(j.id)
             else next.add(j.id)
@@ -434,7 +469,13 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
             <Fragment key={j.id}>
               <TableRow
                 className={expandable ? "cursor-pointer" : undefined}
-                onClick={expandable ? toggle : undefined}
+                onClick={
+                  expandable
+                    ? (e: MouseEvent) => {
+                        if (!(e.target as HTMLElement).closest("a, button")) toggle()
+                      }
+                    : undefined
+                }
               >
                 <TableCell className="w-full max-w-0 min-w-48">
                   <JobLink job={j} className="block truncate hover:underline" />
@@ -442,7 +483,6 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
                 <TableCell>
                   <Badge
                     variant={encodeStateVariant(j.state)}
-                    aria-expanded={expandable ? expanded : undefined}
                     title={j.reason ?? undefined}
                   >
                     {j.state}
@@ -463,11 +503,19 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <JobButtons job={j} {...actions} />
+                    {expandable && (
+                      <DetailsButton
+                        label={`Failure details of ${j.title}`}
+                        open={expanded}
+                        controls={detailsId}
+                        onToggle={toggle}
+                      />
+                    )}
                   </div>
                 </TableCell>
               </TableRow>
               {expanded && (
-                <TableRow className="hover:bg-transparent">
+                <TableRow id={detailsId} className="hover:bg-transparent">
                   <TableCell colSpan={columns} className="max-w-0 whitespace-normal">
                     <FailureDetails job={j} />
                   </TableCell>
@@ -481,8 +529,8 @@ function EncodeJobsTable({ label, jobs, empty, ...actions }: EncodeJobsProps) {
   )
 }
 
-// Re-encoding on the external encoder: the settings, the
-// savings, the jobs that wait on the encoder or on a user, then the finished ones.
+// Re-encoding on the external encoder: the settings on one line, the savings,
+// the jobs that wait on the encoder or on a user, then the finished ones.
 export function EncodePage() {
   const queryClient = useQueryClient()
   const [waitingPage, setWaitingPage] = usePageParam("qpage")
@@ -501,12 +549,18 @@ export function EncodePage() {
     refetchInterval: IDLE_REFETCH_MS,
   })
   const shown = shownData(encode)
+  // The settings and the summary are the same on every page of the lists. The last
+  // answer stays while a page fails to load, and with it what the user typed.
+  const [last, setLast] = useState(encode.data)
+  if (encode.data && encode.data !== last) setLast(encode.data)
   // Every route answers with the pages shown, so the answer replaces them.
   const onSuccess = (updated: Encode) => queryClient.setQueryData(key, updated)
-  const save = useMutation({
-    mutationFn: (body: EncodeSettingsIn) => mutations.replaceEncodeSettings(body, pages),
-    onSuccess,
-  })
+  async function saveSettings(body: EncodeSettingsIn) {
+    const updated = await mutations.replaceEncodeSettings(body, pages)
+    // The other pages of the lists hold the old settings.
+    queryClient.removeQueries({ queryKey: queryKeys.encodes(), type: "inactive" })
+    return updated
+  }
   const cancel = useMutation({
     mutationFn: (id: number) => mutations.cancelEncodeJob(id, pages),
     onSuccess,
@@ -519,31 +573,41 @@ export function EncodePage() {
   const dismiss = useDismiss()
   const onDismiss = (id: number) => dismiss.mutate([{ kind: "encode_failed", key: String(id) }])
   const busy = cancel.isPending || requeue.isPending || dismiss.isPending
-  const errors = [save, cancel, requeue, dismiss].flatMap((m) => (m.error ? [m.error] : []))
+  const errors = [cancel, requeue, dismiss].flatMap((m) => (m.error ? [m.error] : []))
+
+  // The list also holds the failed jobs that wait on the user.
+  let waitingTitle = "Waiting"
+  if (shown) waitingTitle += ` (${shown.summary.open})`
+  if (shown && shown.summary.failed > 0) waitingTitle += `, failed (${shown.summary.failed})`
+  waitingTitle += ", oldest first"
 
   return (
     <Page>
-      <PageSection title="Re-encoding">
-        <QueryState query={encode}>
-          {(data) => <EncodeSettingsForm encode={data} save={save} />}
-        </QueryState>
-      </PageSection>
+      <div className="overflow-clip rounded-lg border empty:hidden">
+        {last ? (
+          <>
+            <EncodeSettings encode={last} queryKey={key} save={saveSettings} />
+            <SummaryStats summary={last.summary} />
+          </>
+        ) : (
+          <QueryState query={encode}>{() => null}</QueryState>
+        )}
+      </div>
       {errors.map((e) => (
         <ErrorBox key={e.message} error={e} />
       ))}
-      <PageSection title="Summary">
-        <QueryState query={encode}>{(data) => <SummaryStats summary={data.summary} />}</QueryState>
-      </PageSection>
-      <PageSection
-        title={`Waiting${shown ? ` (${shown.waiting.total})` : ""}, oldest first`}
-      >
+      <PageSection title={waitingTitle}>
         <QueryState query={encode}>
           {(data) => (
             <>
               <EncodeJobs
                 label="Waiting"
                 jobs={data.waiting.items}
-                empty="No job waits."
+                empty={
+                  data.enabled
+                    ? "No video waits."
+                    : "No video waits. Turn on re-encoding to queue stored H.264 and VP9 videos."
+                }
                 busy={busy}
                 onCancel={cancel.mutate}
                 onRequeue={requeue.mutate}
