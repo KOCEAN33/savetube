@@ -14,13 +14,18 @@ Work not scheduled yet. An item leaves when it is built or rejected.
 
 ## UI follow-ups
 
-From the UI review behind `docs/plans/ui-overhaul.md`, outside its scope. Each starts when the user asks for it:
+Each starts when the user asks for it:
 
 - Contrast and targets: red badge text and channel tab counts are under 4.5:1, control borders and the focus ring under 3:1, and several icon buttons under 24 px.
 - Confirmation and undo: pausing downloads asks first although it is reversible, and `Dismiss` has no undo. Undo needs an API route that removes a dismissal.
 - First use: Home shows zeros and empty cards, with no `Add channel` button.
 - Motion: no reduced-motion variant exists, and dialogs and menus animate with keyframes.
 - No `DESIGN.md` holds the type, radius, shadow, and spacing values, which vary between components.
+- The Memberships table on Settings scrolls inside itself when channel or profile names are very long, so a profile's column can sit out of view. It shows full names on purpose.
+- Adding a title word on a channel page clears the box before the save answers, so a failed save loses the typed word (`source-words.tsx`).
+- With 22 or more 10-minute sources a dead connection stretches a poll round past an hour, and Home then leaves the failing sources out.
+- A failed download that no source lists any more and whose retry was cancelled during its live says "Retry it on Downloads" on Home, where no Retry exists.
+- The UI is checked in Chrome only, not in Safari, Firefox or on a touch screen.
 - A channel pause that also holds queued and running downloads. `source.archiving` only stops polls from queuing.
 
 ## Bugs and gaps

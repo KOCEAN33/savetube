@@ -19,7 +19,7 @@ The Encode page shows the re-encoding switch and its values on one line, the sav
 
 Preconditions:
 
-- A fresh seed: re-encoding is off, CQ is 46, and no encode job exists. `docs/plans/ui-overhaul/fixtures.js` swaps jobs in through `pw run-code --filename=<script>` with `worst`.
+- A fresh seed: re-encoding is off, CQ is 46, and no encode job exists. `.claude/skills/verify-savetube/scripts/fixtures.js` swaps jobs in through `pw run-code --filename=<script>` with `worst`.
 - A browser session is open: `pw open "$base/" --browser=chrome`.
 
 - **Sidebar entry.** Choose `Encode`. Run `pw click "role=link[name='Encode']"`. The page URL ends in `/encode`.

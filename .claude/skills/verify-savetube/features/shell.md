@@ -22,7 +22,7 @@ The header, the sidebar and the parts every page shares. A user sees what holds 
 Preconditions:
 
 - A browser session is open: `pw open "$base/" --browser=chrome`.
-- The seed holds no block, no failing API and no encode job. `docs/plans/ui-overhaul/fixtures.js` swaps them in through `pw run-code --filename=<script>`: `worst` for blocks, long names and encode jobs, `error` for the failing API, `demo` to bring the real API back.
+- The seed holds no block, no failing API and no encode job. `.claude/skills/verify-savetube/scripts/fixtures.js` swaps them in through `pw run-code --filename=<script>`: `worst` for blocks, long names and encode jobs, `error` for the failing API, `demo` to bring the real API back.
 
 - **Collapse.** Choose `Toggle Sidebar` at 1280 px and load the page again. Run `pw resize 1280 900`, `pw click "role=button[name='Toggle Sidebar']"` and `pw reload`. The snapshot holds no link `Downloads`. Choose it again to bring the sidebar back.
 - **Phone sidebar.** Choose `Downloads` at 375 px. Run `pw resize 375 720`, `pw click "role=button[name='Toggle Sidebar']"` and `pw click "role=link[name='Downloads']"`. The snapshot holds the heading `Downloads` and no dialog.

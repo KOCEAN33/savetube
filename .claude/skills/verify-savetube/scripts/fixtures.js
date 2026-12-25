@@ -1,4 +1,4 @@
-// Worst-case, empty, error and loading API answers for the UI review, swapped in
+// Worst-case, empty, error and loading API answers, swapped in
 // at page.route. Paste into the function body of a `pw run-code` script, then:
 //   await install(page, "worst", "/videos"); await page.goto(base + "/videos")
 // Modes: demo (no change), worst, empty, error, loading.

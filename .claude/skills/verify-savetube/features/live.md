@@ -21,7 +21,7 @@ Preconditions:
 
 - A fresh seed: "Upcoming stream" is scheduled, "Past stream" succeeded, and "Missed stream" ended before detection.
 - A browser session is open: `pw open "$base/" --browser=chrome`, then `pw resize 1280 900`.
-- The seed holds one scheduled stream. `docs/plans/ui-overhaul/fixtures.js` swaps in 50 with its `worst` mode, through `pw run-code --filename=<script>`.
+- The seed holds one scheduled stream. `.claude/skills/verify-savetube/scripts/fixtures.js` swaps in 50 with its `worst` mode, through `pw run-code --filename=<script>`.
 
 - **Sidebar entry.** Choose `Live`. Run `pw click "role=link[name='Live']"`. The page URL ends in `/live`.
 - **Baseline.** Run `pw snapshot "role=main" --filename=live/1-before.yml`. The list `Scheduled` holds "Upcoming stream" and no `Show all` button follows it. The table `Streams` holds "Missed stream" with `ended before detection`, and no `button "Dismiss"`.

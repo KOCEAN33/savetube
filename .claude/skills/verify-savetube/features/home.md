@@ -33,5 +33,5 @@ Preconditions:
 
 ## Gotchas
 
-- The seed has no source without a channel, no failed poll and at most four rows per storage table. `docs/plans/ui-overhaul/fixtures.js` in `worst` mode gives every cause and 40 channels. `make e2e-smoke` checks a waiting source with an answer of its own.
+- The seed has no source without a channel, no failed poll and at most four rows per storage table. `.claude/skills/verify-savetube/scripts/fixtures.js` in `worst` mode gives every cause and 40 channels. `make e2e-smoke` checks a waiting source with an answer of its own.
 - An empty Needs attention list removes the whole card.
