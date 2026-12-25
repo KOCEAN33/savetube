@@ -452,3 +452,19 @@ def test_videos_youtube_removed_before_they_were_stored_are_one_dismissable_entr
     ]
     assert unresolved == []
     assert after == []
+
+
+def test_a_missed_recording_of_a_video_lost_to_youtube_is_listed_once(settings):
+    _videos(settings, "gone", "gone")
+    _job(settings, 1, "record", "missed", "v1", "2026-11-01T00:00:00Z", miss_reason="dvr_off")
+    _job(settings, 2, "archive", "failed", "v1", "2026-11-02T00:00:00Z", log_tail="Private video")
+    # No archive of v2 failed, so only its recording tells of the loss.
+    _job(settings, 3, "record", "missed", "v2", "2026-11-03T00:00:00Z", miss_reason="dvr_off")
+
+    with _api(settings) as api:
+        both = _entries(api)
+        _dismiss(api, "archive_failed", "2")
+        after = _entries(api)
+
+    assert both == [("record_failed", "dvr off", ["3"]), ("gone", None, ["2"])]
+    assert after == [("record_failed", "dvr off", ["3"])]

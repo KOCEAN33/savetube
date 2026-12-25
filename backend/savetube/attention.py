@@ -110,8 +110,8 @@ def open_failure() -> ColumnElement[bool]:
 
 def lost_archive() -> ColumnElement[bool]:
     """The newest failed archive of a video YouTube no longer serves and no run
-    ever stored, unless the user dismissed it. The query must join Video on
-    Job.video_id. Such a failure is `resolved_failure` too, as no run fixes it."""
+    ever stored, dismissed or not. The query must join Video on Job.video_id.
+    Such a failure is `resolved_failure` too, as no run fixes it."""
     later = aliased(Job)
     newer = exists().where(
         later.video_id == Job.video_id,
@@ -125,7 +125,6 @@ def lost_archive() -> ColumnElement[bool]:
         Video.state == VideoState.GONE,
         Video.completed_at.is_(None),
         ~newer,
-        ~dismissed_job(),
     )
 
 

@@ -327,9 +327,13 @@ async def _cookies(session: AsyncSession) -> list[_Found]:
 @router.get("/attention")
 async def attention(session: Session) -> list[AttentionOut]:
     dismissed = set(await session.execute(select(AttentionDismissal.kind, AttentionDismissal.key)))
+    gone = await _gone(session)
+    # The video's missed recording is the same loss, also once `gone` is dismissed.
+    lost = {f.item.video_id for f in gone}
+    jobs = await _jobs(session)
     found = [
-        *await _jobs(session),
-        *await _gone(session),
+        *(f for f in jobs if f.item.kind != "record_failed" or f.item.video_id not in lost),
+        *gone,
         *await _encodes(session),
         *await _held(session),
         *await _sources(session),
