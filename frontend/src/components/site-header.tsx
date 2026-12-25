@@ -5,17 +5,10 @@ import { useLocation } from "react-router"
 import { DownloadPauseToggle } from "@/components/download-pause"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { api } from "@/lib/api"
-import { APP_NAME, channelIdOf, navTitle, videoIdOf } from "@/lib/nav"
+import { APP_NAME, videoIdOf } from "@/lib/nav"
 import { queryKeys } from "@/lib/query-keys"
-
-function usePageTitle(): string {
-  const { pathname } = useLocation()
-  const channelId = channelIdOf(pathname)
-  const channels = useQuery({ queryKey: queryKeys.channels(), queryFn: api.channels })
-  if (channelId === null) return navTitle(pathname)
-  return channels.data?.find((c) => c.id === channelId)?.name ?? "Channel"
-}
 
 // The browser tab names the video, the channel or the page.
 function useDocumentTitle(pageTitle: string) {
@@ -33,7 +26,7 @@ function useDocumentTitle(pageTitle: string) {
 }
 
 export function SiteHeader() {
-  const title = usePageTitle()
+  const title = usePageTitle(useLocation().pathname)
   useDocumentTitle(title)
 
   return (

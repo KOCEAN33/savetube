@@ -8,6 +8,7 @@ import { LoadNotice } from "@/components/load-notice"
 import { LoginCover, LoginWall } from "@/components/login-wall"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { useCameFrom } from "@/hooks/use-came-from"
 import { useMe } from "@/hooks/use-me"
 import { AUTH_ERROR_PARAM } from "@/lib/api"
 import { loadFailed } from "@/lib/load-state"
@@ -15,6 +16,7 @@ import { getSidebarOpen, setSidebarOpen } from "@/lib/sidebar"
 
 export function AppLayout() {
   const me = useMe()
+  const cameFrom = useCameFrom()
   const [search, setSearch] = useSearchParams()
   const [sidebarOpen, setOpen] = useState(getSidebarOpen)
   const signedIn = Boolean(me.data)
@@ -60,7 +62,7 @@ export function AppLayout() {
         <LoadNotice />
         <div className="@container/main flex flex-1 flex-col">
           <LeaveGuard signedOut={signedOut}>
-            <Outlet />
+            <Outlet context={cameFrom} />
           </LeaveGuard>
         </div>
       </SidebarInset>
