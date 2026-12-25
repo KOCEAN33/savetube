@@ -68,4 +68,5 @@ ls "$RUN/evidence"
 - `pw uncheck` and `pw check` on a Radix checkbox or switch report "did not change its state" although the click landed. Use `pw click` and read the state back.
 - Chrome 159 started by Playwright quits by itself, with exit code 0, about 30 s after its launch. Put the steps of one proof in one `pw run-code` script that ends sooner, and `pw open` again before the next.
 - Seeded video ids do not exist on YouTube, so a page that shows a thumbnail logs one console error for `i.ytimg.com` with status 404. Any other console error counts.
+- A full-page screenshot can shrink the window to 1x1 px for a moment, so a chart in it can look empty. Take that chart again in a viewport screenshot.
 - `pw requests` hides media and asset requests. Add `--static` to see `/api/videos/<id>/media`.

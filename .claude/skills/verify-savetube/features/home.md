@@ -4,9 +4,9 @@ Home tells the user what needs an action or was lost, what downloads now, and wh
 
 ## Sub-features
 
-- `home-attention` lists one line per cause, with the count or the one title, the cause badge and the action.
+- `home-attention` lists one line per cause, with the count or the one title, the cause badge and the action. A recording has one line per reason, and a held replace, a source and a cookie profile have one each.
 - `home-attention-dismiss` takes a line and every failure behind it off Home and Downloads.
-- `home-chart` draws one bar per day on an axis in one unit, under a caption that names the chosen range.
+- `home-chart` draws one bar per day of the API's time zone on an axis in one unit, under a caption that names the chosen range. Tab reaches the chart, and the arrow keys then walk its days.
 - `home-storage` sorts by a column header and shows the first 10 rows until `Show all` is chosen.
 - `home-sources` lists the sources without a channel, with `Poll now` only on one whose poll failed.
 
