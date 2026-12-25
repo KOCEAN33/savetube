@@ -1,6 +1,6 @@
 # Videos
 
-The Videos page lists every known video but the deleted ones: a table on a desktop, stacked rows on a phone. A user searches it while typing, narrows it by type, channel, state or quality, sorts it by upload date, duration or size, and opens a video from its row. All of that lives in the URL.
+The Videos page lists every known video but the deleted ones: a table from 1280 px, stacked rows below. A user searches it while typing, narrows it by type, channel, state or quality, sorts it by upload date, duration or size, and opens a video from its row. All of that lives in the URL.
 
 ## Sub-features
 
@@ -9,9 +9,9 @@ The Videos page lists every known video but the deleted ones: a table on a deskt
 - `videos-channel` filters by channel.
 - `videos-state` filters by state.
 - `videos-quality` filters by codec, resolution, Premium and audio codec from one menu.
-- `videos-sort` sorts by a column header, or by `Sort` on a phone.
+- `videos-sort` sorts by a column header, or by `Sort` beside the stacked rows.
 - `videos-open` opens the video page from a cell outside the title link.
-- `videos-rows` shows stacked rows at phone width.
+- `videos-rows` shows stacked rows below 1280 px.
 
 ## How to get to it (user POV)
 

@@ -623,11 +623,15 @@ def check_video_list(page: Page) -> str:
     expect(row.nth(1)).to_be_visible()
     settle(page)
 
-    page.set_viewport_size({"width": 375, "height": 720})
     videos = page.get_by_role("list", name="Videos").get_by_role("listitem")
-    expect(videos.filter(has_text="Broken upload")).to_contain_text("failed")
-    expect(page.get_by_role("table")).to_have_count(0)
-    return f"3 columns sort both ways, {len(titles)} failed videos, rows on a phone"
+    for width in (375, 1279):
+        page.set_viewport_size({"width": width, "height": 720})
+        expect(videos.filter(has_text="Broken upload")).to_contain_text("failed")
+        expect(page.get_by_role("table")).to_have_count(0)
+        expect(page.get_by_role("combobox", name="Sort", exact=True)).to_be_visible()
+    page.set_viewport_size({"width": 1280, "height": 720})
+    expect(table).to_be_visible()
+    return f"3 columns sort both ways, {len(titles)} failed videos, rows below 1280 px"
 
 
 def check_search(page: Page) -> str:

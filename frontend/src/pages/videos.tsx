@@ -32,7 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsStacked } from "@/hooks/use-mobile"
 import { usePageParam } from "@/hooks/use-page-param"
 import { useSearchText } from "@/hooks/use-search-text"
 import { api, type Video, type VideoOrder, type VideoState, type VideoType } from "@/lib/api"
@@ -314,7 +314,7 @@ function VideoTable({ videos, total, channelNames, progress, order, onOrder }: V
   const navigate = useNavigate()
   const sort = { order, onOrder }
   return (
-    <Table className="min-w-4xl table-fixed">
+    <Table className="table-fixed">
       <TableHeader className="bg-muted">
         <TableRow>
           <TableHead>Title ({formatCount(total)})</TableHead>
@@ -398,7 +398,7 @@ export function VideosPage() {
   const { type, state, channelId, channelName, listedBy, quality, order } = parseFilters(params)
   const { term: q, inputProps } = useSearchText()
   const [pageNo, setPage] = usePageParam()
-  const isMobile = useIsMobile()
+  const isStacked = useIsStacked()
 
   const channels = useQuery({ queryKey: queryKeys.channels(), queryFn: api.channels })
   const videos = useQuery({
@@ -451,7 +451,7 @@ export function VideosPage() {
   const sortBy = (next: VideoOrder) => update({ order: next === DEFAULT_ORDER ? undefined : next })
 
   const filters = (
-    <div className={cn("flex flex-wrap items-center gap-2", isMobile && "w-full")}>
+    <div className={cn("flex flex-wrap items-center gap-2", isStacked && "w-full")}>
       <Input {...inputProps} placeholder="Search titles" className="h-8 w-full sm:w-56" />
       <FilterSelect
         label="Type"
@@ -478,8 +478,8 @@ export function VideosPage() {
         className="w-36"
       />
       <QualityMenu value={quality} onChange={(key, v) => update({ [key]: v })} />
-      {/* The rows of a phone have no column headers to sort by. */}
-      {isMobile && (
+      {/* Stacked rows have no column headers to sort by. */}
+      {isStacked && (
         <Select value={order} onValueChange={(v) => sortBy(v as VideoOrder)}>
           <SelectTrigger size="sm" className="w-36" aria-label="Sort">
             <SelectValue />
@@ -495,12 +495,12 @@ export function VideosPage() {
       )}
     </div>
   )
-  const List = isMobile ? VideoStack : VideoTable
+  const List = isStacked ? VideoStack : VideoTable
 
   return (
     <Page>
       <PageSection
-        title={isMobile && total !== undefined ? `Videos (${formatCount(total)})` : "Videos"}
+        title={isStacked && total !== undefined ? `Videos (${formatCount(total)})` : "Videos"}
         actions={filters}
       >
         <QueryState query={videos}>
