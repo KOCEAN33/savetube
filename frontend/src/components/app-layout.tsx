@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, Outlet, useRouteError, useSearchParams } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { DownloadBlocks } from "@/components/download-blocks"
 import { LoginWall } from "@/components/login-wall"
 import { SiteHeader } from "@/components/site-header"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
@@ -37,8 +38,11 @@ export function AppLayout() {
       }
     >
       <AppSidebar variant="inset" />
-      <SidebarInset>
+      {/* min-w-0 keeps wide content from widening the page: it truncates, wraps or
+          scrolls inside its own box. */}
+      <SidebarInset className="min-w-0">
         <SiteHeader />
+        <DownloadBlocks />
         <div className="@container/main flex flex-1 flex-col">
           <Outlet />
         </div>

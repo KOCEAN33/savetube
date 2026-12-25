@@ -47,8 +47,10 @@ export function LivePage() {
         <span className="text-muted-foreground">Watching for lives:</span>
         {watched.length === 0 && <span>no channel. Turn on live recording on a channel page.</span>}
         {watched.map((c) => (
-          <Badge key={c.id} variant="outline" asChild>
-            <Link to={`/channels/${encodeURIComponent(c.id)}`}>{c.name}</Link>
+          <Badge key={c.id} variant="outline" className="max-w-full shrink" asChild>
+            <Link to={`/channels/${encodeURIComponent(c.id)}`} title={c.name}>
+              <span className="truncate">{c.name}</span>
+            </Link>
           </Badge>
         ))}
       </div>

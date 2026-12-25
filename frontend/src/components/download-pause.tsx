@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { api, mutations } from "@/lib/api"
 import { IDLE_REFETCH_MS } from "@/lib/constants"
 import { queryKeys } from "@/lib/query-keys"
@@ -22,6 +23,7 @@ import { queryKeys } from "@/lib/query-keys"
 // stops the downloads that are running.
 export function DownloadPauseToggle() {
   const queryClient = useQueryClient()
+  const isMobile = useIsMobile()
   const [confirming, setConfirming] = useState(false)
   // The interval shows a change another tab made.
   const settings = useQuery({
@@ -41,10 +43,12 @@ export function DownloadPauseToggle() {
   if (settings.data.paused)
     return (
       <div className="flex items-center gap-2">
-        <Badge variant="destructive">
-          <PauseIcon />
-          Downloads paused
-        </Badge>
+        {!isMobile && (
+          <Badge variant="destructive">
+            <PauseIcon />
+            Downloads paused
+          </Badge>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -60,7 +64,7 @@ export function DownloadPauseToggle() {
     <>
       <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
         <PauseIcon />
-        Pause downloads
+        {isMobile ? "Pause" : "Pause downloads"}
       </Button>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
