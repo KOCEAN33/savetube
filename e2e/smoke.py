@@ -12,7 +12,8 @@ network. Any other cross-origin request is aborted and fails the check, because
 the pages must render offline.
 
 The checks target roles, element types, ids, aria-labels, data-slot attributes
-and URL parameters, never copy text. Only the shell checks measure layout.
+and URL parameters, not copy text, except on the attention lines and the chart,
+whose words are what the user acts on. Few checks measure layout.
 """
 
 import base64
@@ -92,75 +93,144 @@ def check_home(page: Page) -> str:
     return f"{cards.count()} cards"
 
 
-def attention_entry(cause: str, kind: str, titles: list[str], **fields) -> dict:
-    items = [
-        {
-            "kind": kind,
-            "key": f"{cause}-{i}",
-            "video_id": "e2eFail0001",
-            "channel_id": MANIFEST["channel_id"],
-            "title": title,
-            "channel_name": "E2E Main",
-            "at": "2026-12-20T10:00:00Z",
-        }
-        for i, title in enumerate(titles)
-    ]
+def attention_item(kind: str, key: str, title: str = "A", **fields) -> dict:
+    return {
+        "kind": kind,
+        "key": key,
+        "video_id": f"video-{key}",
+        "channel_id": MANIFEST["channel_id"],
+        "title": title,
+        "channel_name": "E2E Main",
+        "at": "2026-12-20T10:00:00Z",
+        "job_state": "failed",
+        **fields,
+    }
+
+
+def attention_entry(cause: str, *items: dict, **fields) -> dict:
     return {
         "cause": cause,
         "detail": None,
         "log_tail": None,
         "at": items[0]["at"],
         "dismissable": True,
-        "items": items,
+        "items": list(items),
         **fields,
     }
 
 
-def check_attention(page: Page) -> str:
-    """One line per entry: the count, the place to act, and Dismiss for all of its items."""
-    raw = "ERROR: [youtube] e2eFail0001: Postprocessing failed"
-    entries = [
-        attention_entry("cookie_signed_out", "cookie_signed_out", ["members"], dismissable=False),
-        attention_entry("needs_member", "archive_failed", ["a", "b", "c", "d"]),
-        attention_entry("archive_failed", "archive_failed", ["a", "b"], detail=raw, log_tail=raw),
-        attention_entry(
-            "record_failed", "record_failed", [LONG_NAME], detail="ended before detection"
-        ),
-        attention_entry("gone", "archive_failed", ["a", "b", "c"]),
-    ]
-    page.route(
-        lambda url: path_of(url) == "/api/attention", lambda r: r.fulfill(json=entries)
-    )
+def serve_attention(page: Page, entries: list[dict]) -> list[dict]:
+    """Answer with `entries` as they stand at each request. Returns the dismissals sent."""
     sent = []
 
     def dismiss(route):
         sent.append(route.request.post_data_json)
         route.fulfill(status=204)
 
+    page.route(
+        lambda url: path_of(url) == "/api/attention", lambda r: r.fulfill(json=entries)
+    )
     page.route(lambda url: path_of(url) == "/api/attention/dismiss", dismiss)
+    return sent
+
+
+def expect_lines(page: Page, expected: list[tuple[str, str, str]]):
+    """The card lists exactly these lines: the sentence, the badge and status, the link."""
+    lines = page.get_by_role("list", name="Needs attention").get_by_role("listitem")
+    expect(lines).to_have_count(len(expected))
+    for i, (sentence, status, href) in enumerate(expected):
+        link = lines.nth(i).get_by_role("link")
+        expect(link).to_have_text(sentence)
+        expect(link).to_have_attribute("href", href)
+        expect(lines.nth(i)).to_contain_text(status)
+    return lines
+
+
+DISMISS = re.compile("^Dismiss")
+
+
+def check_attention(page: Page) -> str:
+    """One line per cause: what happened, what to do, and where."""
+    raw = "ERROR: [youtube] e2eFail0001: Postprocessing failed"
+    own = {"video_id": None, "job_state": None}
+    entries = [
+        attention_entry(
+            "cookie_signed_out",
+            attention_item(
+                "cookie_signed_out", "members", "members", **own, channel_id=None, channel_name=None
+            ),
+            detail="the account read failed, such as a logged-out cookie file",
+            dismissable=False,
+        ),
+        attention_entry("needs_member", attention_item("archive_failed", "1")),
+        attention_entry(
+            "source_failing",
+            attention_item("source_failing", "2", "Uploads", **own),
+            detail=raw,
+            log_tail=raw,
+            dismissable=False,
+        ),
+        attention_entry(
+            "archive_failed", attention_item("archive_failed", "3"), detail=raw, log_tail=raw
+        ),
+        attention_entry(
+            "record_failed",
+            attention_item("record_failed", "4", LONG_NAME, job_state="missed"),
+            detail="ended before detection",
+        ),
+        attention_entry("replace_failed", attention_item("replace_failed", "5"), detail=raw),
+        attention_entry(
+            "encode_failed", attention_item("encode_failed", "6", job_state=None), detail=raw
+        ),
+        attention_entry(
+            "held", attention_item("held", "video-7", video_id="video-7", job_state=None)
+        ),
+        attention_entry("gone", attention_item("archive_failed", "8")),
+    ]
+    serve_attention(page, entries)
     page.set_viewport_size({"width": 320, "height": 640})
     page.goto(BASE + "/")
-    lines = page.get_by_role("list", name="Needs attention").get_by_role("listitem")
-    expect(lines).to_have_count(5)
-    cookie, member, archive, record, gone = (lines.nth(i) for i in range(5))
-    settle(page)
-    expect(member).to_contain_text("4 ")
-    expect(gone).to_contain_text("3 ")
-    expect(record).to_contain_text(LONG_NAME.strip())
-    assert "ERROR" not in page.locator("main").inner_text(), "raw error text in a line"
     channel = f"/channels/{MANIFEST['channel_id']}?tab=downloads"
-    places = {
-        "/settings": cookie,
-        channel: member,
-        "/downloads?state=failed": archive,
-        "/live": record,
-        "/downloads?resolved=show&state=failed": gone,
-    }
-    for href, line in places.items():
-        expect(line.get_by_role("link")).to_have_attribute("href", href)
-    button = re.compile("^Dismiss")
-    expect(cookie.get_by_role("button")).to_have_count(0)
-    expect(lines.get_by_role("button", name=button)).to_have_count(4)
+    lines = expect_lines(
+        page,
+        [
+            (
+                "Cookie profile members is signed out",
+                "cookieExport its cookie file again",
+                "/settings",
+            ),
+            (
+                "1 members-only video has no member cookie",
+                "downloadAdd a member cookie profile",
+                channel,
+            ),
+            ("Poll failing: Uploads", "sourceCheck the source on E2E Main", channel),
+            ("Download failed: A", "downloadRetry it on Downloads", "/downloads?state=failed"),
+            (
+                f"Live recording missed: {LONG_NAME}",
+                "recordingEnded before detection, ",
+                "/live",
+            ),
+            ("Format replace failed: A", "replacePick a format again", "/videos/video-5"),
+            ("Re-encode failed: A", "encodeRequeue it on Encode", "/encode"),
+            (
+                "Format replace held: A",
+                "replacePick a format on the video page",
+                "/videos/video-7",
+            ),
+            (
+                "Lost to YouTube: A",
+                "goneSee it on Downloads",
+                "/downloads?resolved=show&state=failed",
+            ),
+        ],
+    )
+    settle(page)
+    assert "ERROR" not in page.locator("main").inner_text(), "raw error text in a line"
+    # A cookie profile and a source leave the card once fixed.
+    for i in (0, 2):
+        expect(lines.nth(i).get_by_role("button")).to_have_count(0)
+    expect(lines.get_by_role("button", name=DISMISS)).to_have_count(7)
     cut = lines.evaluate_all(
         """rows => rows.flatMap(row => [row, ...row.querySelectorAll("*")]).filter(e =>
             getComputedStyle(e).display !== "inline" &&
@@ -169,20 +239,109 @@ def check_attention(page: Page) -> str:
         ).map(e => e.innerText)"""
     )
     assert not cut, f"cut at 320 px: {cut}"
-    archive.get_by_role("button", name=button).click()
+    return "9 causes"
+
+
+def check_attention_groups(page: Page) -> str:
+    """Entries that would read the same share a line, which counts videos where it says videos."""
+    never = "the stream did not start within 24 hours of its scheduled start"
+
+    def group(cause: str, detail: str | None, *keys: str, **fields) -> dict:
+        items = [attention_item(cause, key, f"Title {key}", **fields) for key in keys]
+        return attention_entry(cause, *items, detail=detail)
+
+    # Two failures of one video, and one of another.
+    twice = [
+        attention_item("archive_failed", "1", video_id="a"),
+        attention_item("record_failed", "2", video_id="a"),
+        attention_item("archive_failed", "3", video_id="b"),
+    ]
+    cut_short = [
+        attention_item("archive_failed", "4", video_id="c", job_state="interrupted"),
+        attention_item("archive_failed", "5", video_id="c", job_state="interrupted"),
+        attention_item("archive_failed", "6", video_id="d"),
+    ]
+    entries = [
+        attention_entry("needs_member", *twice),
+        attention_entry("gone", *cut_short),
+        group("archive_failed", "HTTP Error 403", "10", "11"),
+        group("replace_failed", "HTTP Error 403", "20"),
+        group("encode_failed", "too short", "30", job_state=None),
+        group("record_failed", never, "40", job_state="missed"),
+        group("record_failed", "dvr off", "50", "51", job_state="missed"),
+        group("record_failed", "HTTP Error 403", "60", at=None),
+        group("archive_failed", "integrity check failed", "12"),
+        group("replace_failed", "integrity check failed", "21"),
+        group("encode_failed", "too long", "31", job_state=None),
+    ]
+    sent = serve_attention(page, entries)
+    page.goto(BASE + "/")
+    channel = f"/channels/{MANIFEST['channel_id']}?tab=downloads"
+    failed = "/downloads?state=failed"
+    lines = expect_lines(
+        page,
+        [
+            (
+                "2 members-only videos have no member cookie",
+                "downloadAdd a member cookie profile",
+                channel,
+            ),
+            ("2 videos lost to YouTube", "goneSee them on Downloads", "/downloads?resolved=show"),
+            ("3 downloads failed", "downloadRetry them on Downloads", failed),
+            ("2 format replaces failed", "replaceRetry them on Downloads", failed),
+            ("2 re-encodes failed", "encodeRequeue them on Encode", "/encode"),
+            ("Live stream never started: Title 40", "recordingNothing to record, ", "/live"),
+            ("2 live recordings missed", "recordingDVR was off, last ", "/live"),
+            # Without a time the status ends at the reason, and the button follows.
+            ("Live recording failed: Title 60", "recordingNot recordedDismiss", "/live"),
+        ],
+    )
     settle(page)
-    keys = [{"kind": "archive_failed", "key": f"archive_failed-{i}"} for i in range(2)]
-    assert sent == [{"items": keys}], sent
-    return "5 lines, Dismiss sent 2 items"
+    lines.nth(2).get_by_role("button", name=DISMISS).click()
+    settle(page)
+    merged = [{"kind": "archive_failed", "key": key} for key in ("10", "11", "12")]
+    assert sent == [{"items": merged}], sent
+
+    # A newer failure arrives while the keyboard focus is on its line. The click is a
+    # script's, so that it refetches the list and leaves the focus alone.
+    focused = lines.nth(2).get_by_role("link")
+    focused.focus()
+    entries[2:3] = [group("archive_failed", "HTTP Error 403", "13", "10", "11")]
+    lines.nth(0).get_by_role("button", name=DISMISS).evaluate("button => button.click()")
+    expect(focused).to_have_text("4 downloads failed")
+    expect(focused).to_be_focused()
+    settle(page)
+
+    # One video that failed twice, in no known channel.
+    nowhere = [{**item, "channel_id": None, "channel_name": None} for item in twice[:2]]
+    entries[:] = [attention_entry("needs_member", *nowhere)]
+    page.reload()
+    expect_lines(
+        page,
+        [
+            (
+                "1 members-only video has no member cookie",
+                "downloadAdd a member cookie profile",
+                "/settings",
+            )
+        ],
+    )
+    settle(page)
+    return "11 entries on 8 lines, focus kept"
 
 
 def check_storage(page: Page) -> str:
     """The storage table opens with 10 rows and sorts every row, shown or not."""
-    total = {"channels": 40}
+    total = {"channels": 11}
 
     def channels(summary, _):
         rows = [
-            {"channel_id": f"UCfake{i}", "name": f"Fake {i}", "bytes": 1000 - i, "count": i}
+            {
+                "channel_id": f"UCfake{i}",
+                "name": f"{'Fake' if i % 2 else 'fake'} {i:02}",
+                "bytes": 1000 - i,
+                "count": i,
+            }
             for i in range(total["channels"])
         ]
         return {**summary, "by_channel": rows}
@@ -191,15 +350,18 @@ def check_storage(page: Page) -> str:
     page.goto(BASE + "/")
     rows = page.get_by_role("table").locator("tbody tr")
     expect(rows).to_have_count(10)
-    expect(rows.first).to_contain_text("Fake 0")
+    expect(rows.first).to_contain_text("fake 00")
     panel = page.get_by_role("tabpanel")
     # The four headers sort. The only other control shows the rest.
     expect(panel.get_by_role("button")).to_have_count(5)
     expect(page.get_by_role("combobox", name="Rows per page")).to_have_count(0)
     page.get_by_role("columnheader", name="Videos").get_by_role("button").click()
-    expect(rows.first).to_contain_text("Fake 39")
-    panel.get_by_role("button", name=re.compile(r"\b40$")).click()
-    expect(rows).to_have_count(40)
+    expect(rows.first).to_contain_text("fake 10")
+    page.get_by_role("columnheader", name="Name").get_by_role("button").click()
+    expect(rows.nth(1)).to_contain_text("Fake 01")
+    expect(rows.nth(2)).to_contain_text("fake 02")
+    panel.get_by_role("button", name=re.compile(r"\b11$")).click()
+    expect(rows).to_have_count(11)
     page.get_by_role("tab", name="By type").click()
     expect(panel.get_by_role("button")).to_have_count(4)
     settle(page)
@@ -208,41 +370,57 @@ def check_storage(page: Page) -> str:
     expect(rows).to_have_count(10)
     expect(panel.get_by_role("button")).to_have_count(4)
     settle(page)
-    return "10 of 40 rows, then all"
+    return "10 of 11 rows, then all"
 
 
 def check_chart(page: Page) -> str:
     """One bar per day with a download, a value axis in units, and the chosen range named."""
     gib = 1024**3
-    today = date.today()
+    # The API counts days in Seoul, where it is the 21st. The browser is still on the 20th.
+    zone = page.context.new_cdp_session(page)
+    zone.send("Emulation.setTimezoneOverride", {"timezoneId": "America/Los_Angeles"})
+    page.clock.set_fixed_time("2026-12-20T18:00:00Z")
+    today = date(2026, 12, 21)
     daily = [
         {"day": str(today - timedelta(days=back)), "bytes": size, "count": 1}
-        for back, size in [(20, gib), (3, 3 * gib), (1, gib)]
+        for back, size in [(20, gib), (7, gib), (3, 3 * 1024 * gib), (0, gib)]
     ]
     patch_api(page, "/api/stats/daily", lambda _rows, _query: daily)
     page.set_viewport_size({"width": 1280, "height": 900})
     page.goto(BASE + "/")
+    # The last 7 days are the 15th to the 21st.
+    expect(page.get_by_text("2 completed in the last 7 days")).to_be_visible()
     card = page.locator("[data-slot=card]").filter(has=page.locator("[data-slot=chart]"))
     bars = card.locator(".recharts-bar-rectangle path")
-    expect(bars).to_have_count(3)
+    expect(bars).to_have_count(4)
     ticks = card.locator(".recharts-yAxis-tick-labels text")
-    expect(ticks).to_have_text(["0 GiB", "1 GiB", "2 GiB", "3 GiB"])
+    expect(ticks).to_have_text(["0 TiB", "1 TiB", "2 TiB", "3 TiB"])
     # The axis names more days than the last one.
     expect(card.locator(".recharts-xAxis-tick-labels text").nth(5)).to_be_visible()
     caption = card.locator("[data-slot=card-description]")
     expect(caption).to_contain_text("last 3 months")
     card.get_by_role("radio", name="Last 30 days").click()
     expect(caption).to_contain_text("last 30 days")
-    expect(bars).to_have_count(3)
+    expect(bars).to_have_count(4)
+    # The bars grow in, so poll: 1 GiB beside 3 TiB stays visible.
+    page.wait_for_function(
+        """() => [...document.querySelectorAll(".recharts-bar-rectangle path")].every(
+            (bar) => bar.getBoundingClientRect().height > 1.9)""",
+        timeout=TIMEOUT_MS,
+    )
+    page.keyboard.press("Tab")
+    chart = card.get_by_role("application", name="Added per day, last 30 days")
+    expect(chart).to_be_focused()
+    expect(chart).not_to_have_css("box-shadow", "none")
     page.set_viewport_size({"width": 320, "height": 640})
-    for days, shown in [(7, 2), (30, 3)]:
+    for days, shown in [(7, 2), (30, 4)]:
         card.get_by_role("combobox").click()
         page.get_by_role("option", name=f"Last {days} days").click()
         expect(caption).to_contain_text(f"last {days} days")
         expect(caption).to_be_visible()
         expect(bars).to_have_count(shown)
     settle(page)
-    return "bars, units and caption follow the range"
+    return "bars, units, caption and name follow the range"
 
 
 def check_sources_waiting(page: Page) -> str:
@@ -1235,6 +1413,7 @@ def check_failed_jobs(page: Page) -> str:
 CHECKS = [
     ("Home", check_home),
     ("Attention", check_attention),
+    ("Attention groups", check_attention_groups),
     ("Storage", check_storage),
     ("Chart", check_chart),
     ("Sources waiting", check_sources_waiting),
