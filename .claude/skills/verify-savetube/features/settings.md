@@ -9,6 +9,8 @@ The Settings page holds the global title words, the default subtitle language, t
 - `settings-limits-save` stores a changed limit, and says so until the next edit.
 - `settings-leave` asks before a link, back, a reload, or a closed tab drops unsaved changes.
 - `settings-save-failed` keeps the values and shows the error at the bar.
+- `settings-merge` applies only the user's changes to what is stored at the save, so a word added on another device stays.
+- `settings-session` covers the page with the login wall when the session ends, and gives it back with the unsaved values after a login in another tab.
 
 ## How to get to it (user POV)
 
@@ -38,4 +40,4 @@ Preconditions:
 - A reload or a closed tab with unsaved changes opens the browser's own dialog, which holds the next `pw` command until `pw dialog-accept` or `pw dialog-dismiss`.
 - A word typed into `Include words` or `Exclude words` counts as a change only after `Add`.
 - The subtitle language saves at once, in the browser, and has no save bar.
-- `make e2e-smoke` checks `settings-leave` on each way out, and `settings-save-failed` with a failing API. Title words, the window, and the cookie profile have no recipe.
+- `make e2e-smoke` checks `settings-leave` on each way out, `settings-save-failed` with a failing API, `settings-merge`, and `settings-session` with an API that answers 401. The instance skips the login, so a real session end has no recipe. Title words, the window, and the cookie profile have no recipe.
