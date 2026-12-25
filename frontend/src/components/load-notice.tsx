@@ -1,5 +1,11 @@
 import { useCallback, useSyncExternalStore } from "react"
-import { notifyManager, useQueryClient, type Query, type QueryCache } from "@tanstack/react-query"
+import {
+  notifyManager,
+  useQueryClient,
+  type Query,
+  type QueryCache,
+  type QueryKey,
+} from "@tanstack/react-query"
 
 import { isPermanent, loadFailed, loadLabel } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
@@ -18,6 +24,14 @@ interface Failures {
 // refusal stays here meanwhile.
 const refusals = new WeakMap<Query, string>()
 
+// The API's reason for a refusal that stands, undefined for any other failure.
+function refusalOf(query: Query): string | undefined {
+  const { data, error } = query.state
+  if (error && isPermanent(error)) refusals.set(query, error.message)
+  else if (error || data !== undefined) refusals.delete(query)
+  return refusals.get(query)
+}
+
 function failures(cache: QueryCache): Failures {
   const missing = new Set<string>()
   const stale = new Set<string>()
@@ -26,10 +40,8 @@ function failures(cache: QueryCache): Failures {
   for (const query of cache.findAll({ type: "active" })) {
     const label = loadLabel(query.queryKey)
     if (label === null) continue
-    const { data, error, status } = query.state
-    if (error && isPermanent(error)) refusals.set(query, error.message)
-    else if (error || data !== undefined) refusals.delete(query)
-    const refusal = refusals.get(query)
+    const { data, status } = query.state
+    const refusal = refusalOf(query)
     if (refusal !== undefined) refused.add(`Could not load ${label}: ${refusal}`)
     else if (loadFailed(query.state)) missing.add(label)
     else if (status === "error") stale.add(label)
@@ -77,5 +89,19 @@ export function LoadNotice() {
         </>
       )}
     </div>
+  )
+}
+
+// The failed load of a query that only a dialog runs, inside the dialog. The page's
+// notice leaves such a query out.
+export function DialogLoadNotice({ queryKey, label }: { queryKey: QueryKey; label: string }) {
+  const query = useQueryClient().getQueryCache().find({ queryKey })
+  const refusal = query && refusalOf(query)
+  return (
+    <p role="status" className="text-sm wrap-anywhere text-muted-foreground">
+      {refusal === undefined
+        ? `Could not load ${label}. Trying again automatically.`
+        : `Could not load ${label}: ${refusal}`}
+    </p>
   )
 }

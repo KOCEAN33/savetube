@@ -2,20 +2,22 @@ import { useState, type KeyboardEvent, type ReactNode } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { MinusIcon, PlusIcon, XIcon } from "lucide-react"
 
-import { ErrorBox, QueryState } from "@/components/query-state"
+import { DialogLoadNotice } from "@/components/load-notice"
+import { QueryState } from "@/components/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDebounced } from "@/hooks/use-debounced"
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 import {
   api,
   type TitlePreview as TitlePreviewData,
   type TitleWord,
   type TitleWords,
 } from "@/lib/api"
-import { isPermanent, loadFailed, shownData } from "@/lib/load-state"
+import { loadFailed, shownData } from "@/lib/load-state"
 import { queryKeys } from "@/lib/query-keys"
 import { MAX_WORD_LENGTH, MAX_WORDS, addWord, type WordList } from "@/lib/words"
 
@@ -36,6 +38,7 @@ export function WordListEditor({
 }) {
   const [draft, setDraft] = useState("")
   const full = words.length >= MAX_WORDS
+  useUnsavedChanges(draft.trim() !== "")
 
   function add() {
     onChange(addWord(words, draft))
@@ -270,8 +273,9 @@ export function TitlesPreview({
   channelId?: string
 }) {
   const body = useDebounced(words, 300)
+  const queryKey = queryKeys.titlesPreview(channelId, titles, body)
   const preview = useQuery({
-    queryKey: queryKeys.titlesPreview(channelId, titles, body),
+    queryKey,
     queryFn: () => api.titlesPreview({ ...body, titles, channel_id: channelId }),
     placeholderData: keepPreviousData,
     enabled: titles.length > 0,
@@ -279,14 +283,7 @@ export function TitlesPreview({
 
   if (titles.length === 0)
     return <p className="text-xs text-muted-foreground">No titles to preview.</p>
-  if (loadFailed(preview)) {
-    if (preview.error && isPermanent(preview.error)) return <ErrorBox error={preview.error} />
-    return (
-      <p className="text-sm text-muted-foreground">
-        Could not load the title preview. Trying again automatically.
-      </p>
-    )
-  }
+  if (loadFailed(preview)) return <DialogLoadNotice queryKey={queryKey} label="the title preview" />
   if (preview.data === undefined) return <Skeleton className="h-48 w-full" />
   const kept = preview.data.filter((t) => t.kept)
   const skipped = preview.data.filter((t) => !t.kept)
