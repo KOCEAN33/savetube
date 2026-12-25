@@ -74,7 +74,7 @@ function describe(entry: AttentionEntry): Line {
   // Downloads has a Retry for a failed run, and none for one cut short.
   const failed = items.every((i) => i.job_state === "failed")
   const them = one ? "it" : "them"
-  const channelPage = `/channels/${encodeURIComponent(channel_id ?? "")}?tab=downloads`
+  const channelPage = `/channels/${encodeURIComponent(channel_id ?? "")}?tab=settings`
   const videoPage = `/videos/${encodeURIComponent(video_id ?? "")}`
   switch (cause) {
     case "cookie_signed_out":

@@ -59,9 +59,7 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
   const param = params.get("tab")
   const tab: ChannelTab = isTab(param) ? param : "videos"
   const order: VideoOrder = params.get("order") === "oldest" ? "oldest" : "newest"
-  const { term, inputProps } = useSearchText("q", isPageParam)
-  // The term follows the URL late, and a tab opens without the last one's search.
-  const q = params.has("q") ? term : ""
+  const { term: q, inputProps } = useSearchText("q", isPageParam)
   const totals = useTypeTotals(channel.id)
   const playlists = sources.filter((s) => s.kind === "playlist")
   const type = TAB_TYPE[tab]
@@ -147,7 +145,9 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
       ) : (
         <div className="overflow-clip rounded-lg border empty:hidden">
           {type ? (
+            // Keyed, so no tab shows another one's rows while it loads.
             <StoredVideos
+              key={tab}
               scope={{ listedBy: channel.id, type }}
               q={q}
               order={order}

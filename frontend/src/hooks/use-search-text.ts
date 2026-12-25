@@ -1,11 +1,10 @@
-import { useEffect, useRef, type ChangeEvent } from "react"
+import { useEffect, useRef, useState, type ChangeEvent } from "react"
 import { useLocation, useNavigationType, useSearchParams } from "react-router"
 
-import { useDebounced } from "@/hooks/use-debounced"
-
 // A search box whose text lives in the URL under `key`, so back and reload restore it.
-// `term` is what to query for: it follows the text once the typing pauses. `inputProps`
-// go on the Input. A new text drops the page parameters that `isPageKey` names.
+// `term` is what to query for: it follows typed text once the typing pauses, and any other
+// new URL at once. `inputProps` go on the Input. A new text drops the page parameters that
+// `isPageKey` names.
 export function useSearchText(
   key = "q",
   isPageKey: (name: string) => boolean = (name) => name === "page",
@@ -15,7 +14,17 @@ export function useSearchText(
   const action = useNavigationType()
   const ref = useRef<HTMLInputElement>(null)
   const text = params.get(key) ?? ""
-  const term = useDebounced(text.trim(), 300)
+  const [term, setTerm] = useState(text.trim())
+  const [seen, setSeen] = useState(visit)
+  // While rendering, so no list loads with the last page's term.
+  if (visit !== seen) {
+    setSeen(visit)
+    if (action !== "REPLACE") setTerm(text.trim())
+  }
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(text.trim()), 300)
+    return () => clearTimeout(t)
+  }, [text])
 
   // The input keeps its own text, because the router renders a new URL late, which
   // would undo letters typed meanwhile and break an IME. Typing replaces the history

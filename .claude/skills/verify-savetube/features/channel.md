@@ -20,7 +20,7 @@ The channel page shows one channel: its header, a tab per kind of stored video, 
 
 - Choose the channel in the sidebar.
 - Choose a channel name in a job row, in the Videos list, on Live, or in the storage table on Home.
-- Choose a Needs attention line about a source or a member cookie on Home, which opens `?tab=downloads`.
+- Choose a Needs attention line about a source or a member cookie on Home, which opens `?tab=settings`.
 - Open `/channels/<id>`, with any of `tab`, `q`, `order`, `page`, `open` and `source` in the query.
 
 ## Driving it with pw
