@@ -13,6 +13,8 @@ import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 import { ApiError } from "@/lib/api"
 import { addEdits, applyEdits, holds, type Edit } from "@/lib/edits"
 
+const WAITING = "aria-disabled:pointer-events-none aria-disabled:opacity-50"
+
 // "5.0" and "5" are one number.
 function sameNumber(a: unknown, b: unknown): boolean {
   return typeof a === "string" && typeof b === "string" && a !== "" && b !== "" && Number(a) === Number(b)
@@ -39,7 +41,7 @@ export function SettingsForm<D, F extends object, B extends object>({
   toBody: (form: F, data: D) => B | string
   load: () => Promise<D>
   save: (body: B) => Promise<D>
-  // Puts a save's answer in the query cache.
+  // Puts what the API answered to a load or a save in the query cache.
   store: (data: D) => void
   // The prefix of every query that holds these settings, and the mutation key of
   // every save of them: one runs at a time.
@@ -58,7 +60,11 @@ export function SettingsForm<D, F extends object, B extends object>({
       // from the last refetch. Another device may have saved in between.
       const current = await load()
       const body = toBody(applyEdits(toForm(current), sent), current)
-      if (typeof body === "string") throw new Error(body)
+      if (typeof body === "string") {
+        // The message is about the values just read, so the fields show them too.
+        store(current)
+        throw new Error(body)
+      }
       return save(body)
     },
     onSuccess: async (saved, sent) => {
@@ -94,6 +100,7 @@ export function SettingsForm<D, F extends object, B extends object>({
   }
 
   function discard() {
+    if (saving) return
     setEdits([])
     setOutcome(null)
   }
@@ -119,12 +126,20 @@ export function SettingsForm<D, F extends object, B extends object>({
               <span role="status" className="mr-auto text-sm">
                 {count === 0 ? "Saved." : `${count} unsaved ${count === 1 ? "change" : "changes"}`}
               </span>
+              {/* aria-disabled, because a disabled button loses the focus for good. */}
               {count > 0 && (
                 <>
-                  <Button type="button" size="sm" variant="outline" disabled={saving} onClick={discard}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className={WAITING}
+                    aria-disabled={saving}
+                    onClick={discard}
+                  >
                     Discard
                   </Button>
-                  <Button type="submit" size="sm" disabled={saving}>
+                  <Button type="submit" size="sm" className={WAITING} aria-disabled={saving}>
                     Save
                   </Button>
                 </>
