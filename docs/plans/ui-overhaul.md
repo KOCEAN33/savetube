@@ -62,9 +62,8 @@ Downloads, Videos, Encode, and Live show stacked rows instead of a table at phon
 
 ## Order
 
-Work runs through the `orchestrate` skill. The items under API and Shell and shared parts are built, and so are A, P12, P13, and the lists of Downloads, the channel, and Live. Step 7 checks them with the rest. Steps 4-6 can run side by side, except the channel page of step 6, which uses parts of step 5 and starts after it.
+Work runs through the `orchestrate` skill. The items under API and Shell and shared parts are built, and so are Home, A, P12, P13, and the lists of Downloads, the channel, and Live. Step 7 checks them with the rest. Steps 5 and 6 can run side by side, except the channel page of step 6, which uses parts of step 5 and starts after it.
 
-4. Home: B, C, 6, and the waiting-sources card.
 5. Videos and the video page: P1, P2, P6, P8, and `Probe now`.
 6. Channel page, Settings, and Encode: 4a, P3, P4, P5, P7, and the rest of the button items.
 7. Check the whole on main against the goal, and hand the user the result.
