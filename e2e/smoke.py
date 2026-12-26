@@ -1,7 +1,9 @@
 """Frontend smoke checks against a running savetube with a seeded database.
 
-Run: uvx --with playwright python -I smoke.py <base url> <manifest path>
-The manifest comes from `seed.py`. Exits 1 when any check fails.
+Run: uvx --with playwright python -I smoke.py <base url> <manifest path> <group>/<groups>
+The manifest comes from `seed.py`. Some checks change the seeded data, so each group
+needs an instance of its own: `2/4` runs every fourth check from the second on, and
+`1/1` runs them all. Exits 1 when any check fails.
 
 Every check opens its page in a fresh browser context and fails on a console
 error, an uncaught page error, an /api response of 400 or more, or an /api
@@ -30,8 +32,9 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 BASE = sys.argv[1].rstrip("/")
 MANIFEST = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+GROUP, GROUPS = map(int, sys.argv[3].split("/"))
 # An optional directory for screenshots of the checked pages.
-SHOTS = sys.argv[3] if len(sys.argv) > 3 else None
+SHOTS = sys.argv[4] if len(sys.argv) > 4 else None
 PIXEL = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 )
@@ -2718,8 +2721,7 @@ def run(playwright, name, check) -> bool:
 
 def main() -> int:
     with sync_playwright() as p:
-        results = [run(p, name, check) for name, check in CHECKS]
-    print(f"{sum(results)}/{len(results)} checks passed", flush=True)
+        results = [run(p, name, check) for name, check in CHECKS[GROUP - 1 :: GROUPS]]
     return 0 if all(results) else 1
 
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # One savetube instance for local checks: a fresh seeded database and the app
 # served with login skipped (`app.py` beside this script), kept running until "down".
-# Usage: instance.sh up|doctor|down <dir>
-#   up      build the frontend, seed a database, serve on a free port. Returns
-#           once the API answers from the database.
+# Usage: instance.sh build|up|doctor|down <dir>
+#   build   build the frontend into <dir>/dist, for several instances to share.
+#   up      build the frontend, or serve the build in SAVETUBE_E2E_DIST, seed a
+#           database, serve on a free port. Returns once the API answers from
+#           the database.
 #   doctor  read-only check that the instance in <dir> is the one "up" started
 #           and still serves the checkout it was built from.
 #   down    stop the server, drop the database, remove <dir>/work.
@@ -12,7 +14,7 @@
 # base, pid and build. Nothing else in <dir> is touched.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -eq 2 ] || { sed -n '2,12p' "$0" >&2; exit 2; }
+[ $# -eq 2 ] || { sed -n '2,14p' "$0" >&2; exit 2; }
 cmd="$1"
 mkdir -p "$2"
 dir="$(cd "$2" && pwd)"
@@ -44,6 +46,12 @@ ours() {
   [ -n "$pid" ] && ps -o command= -p "$pid" 2>/dev/null | grep -qF "uvicorn app:app --app-dir $root/e2e"
 }
 
+build_frontend() {
+  echo "== build frontend"
+  (cd "$root/frontend" && pnpm install --frozen-lockfile --silent \
+    && pnpm exec tsc -b && pnpm exec vite build --outDir "$1" --emptyOutDir --logLevel warn)
+}
+
 down() {
   load
   status=0
@@ -69,10 +77,9 @@ up() {
   trap 'status=$?; [ "$status" = 0 ] || { [ -f "$work/server.log" ] && cat "$work/server.log" >&2; down || true; }; exit "$status"' EXIT
   trap 'exit 130' INT TERM
 
-  echo "== build frontend"
   build="$(build_id)"
-  (cd "$root/frontend" && pnpm install --frozen-lockfile --silent \
-    && pnpm exec tsc -b && pnpm exec vite build --outDir "$work/dist" --emptyOutDir --logLevel warn)
+  dist="${SAVETUBE_E2E_DIST:-$work/dist}"
+  [ -n "${SAVETUBE_E2E_DIST:-}" ] || build_frontend "$dist"
 
   db="savetube_test_$(date +%s)_$(openssl rand -hex 6)"
   echo "== seed $db"
@@ -86,7 +93,7 @@ up() {
   (
     cd "$work"
     export SAVETUBE_E2E_DB="$db"
-    export SAVETUBE_STATIC_DIR="$work/dist"
+    export SAVETUBE_STATIC_DIR="$dist"
     export SAVETUBE_ARCHIVE_ROOT="$work/archive"
     export SAVETUBE_SESSION_SECRET="e2e-only-not-a-secret"
     export SAVETUBE_OIDC_CLIENT_ID="e2e"
@@ -132,8 +139,9 @@ doctor() {
 }
 
 case "$cmd" in
+  build) build_frontend "$dir/dist" ;;
   up) up ;;
   doctor) doctor ;;
   down) need_db_url; down ;;
-  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,14p' "$0" >&2; exit 2 ;;
 esac
