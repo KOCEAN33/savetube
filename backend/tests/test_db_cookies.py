@@ -455,6 +455,18 @@ async def test_every_poll_takes_the_general_profile(settings):
     for source_id in (1, 2):
         await poll_source_with(sessionmaker, with_profiles, source_id, lister)
     assert cookies == [None, "# throwaway\n", "# throwaway\n"]
+
+    # A signed-out file is left out until a read of its account succeeds.
+    cookies.clear()
+    _sql(
+        settings,
+        "INSERT INTO cookie_profile (name, seen_at, account_checked_at) VALUES"
+        " ('throwaway', now(), now())",
+    )
+    await poll_source_with(sessionmaker, with_profiles, 1, lister)
+    _sql(settings, "UPDATE cookie_profile SET account_digest = 'abc'")
+    await poll_source_with(sessionmaker, with_profiles, 1, lister)
+    assert cookies == [None, "# throwaway\n"]
     await engine.dispose()
 
 
@@ -860,6 +872,64 @@ async def test_a_stored_members_short_needs_a_member_on_the_next_poll(settings):
     async with sessionmaker() as session:
         assert (await session.get(Video, "short")).type is VideoType.MEMBERS
     await engine.dispose()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("age", "error", "reads", "on_home"),
+    [
+        ("5 hours", "signed_out", 1, False),
+        ("7 hours", "signed_out", 2, True),
+        # A dropped connection says nothing about the account.
+        ("7 hours", "network", 2, False),
+    ],
+)
+async def test_an_unchanged_file_reads_again_and_a_session_that_ended_is_on_home(
+    settings, age, error, reads, on_home
+):
+    from yt_dlp.utils import DownloadError
+
+    from savetube.cookies import read_accounts, record_profiles
+    from savetube.ytdl import NotSignedIn
+
+    settings = _profiles(settings, "main")
+    engine = make_engine(settings.sqlalchemy_url)
+    sessionmaker = make_sessionmaker(engine)
+    async with sessionmaker() as session:
+        await record_profiles(session, ["main"], datetime.now(UTC))
+        await session.commit()
+    answers = [
+        ("vivi kikirara", None),
+        NotSignedIn() if error == "signed_out" else DownloadError("The read operation timed out"),
+    ]
+    read = []
+
+    def reader(cookiefile):
+        read.append(cookiefile)
+        answer = answers[len(read) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    await read_accounts(sessionmaker, settings, reader=reader)
+    _sql(
+        settings,
+        f"UPDATE cookie_profile SET account_checked_at = now() - interval '{age}', block_count = 2",
+        f"INSERT INTO channel (id, name, dir_name) VALUES ('{VESP}', 'V', 'V [{VESP}]')",
+        "INSERT INTO membership (channel_id, profile, is_member, checked_at, video_id) VALUES"
+        f" ('{VESP}', 'main', true, now(), 'm1')",
+    )
+    for _ in range(2):
+        await read_accounts(sessionmaker, settings, reader=reader)
+    await engine.dispose()
+
+    assert len(read) == reads
+    with _api(settings) as client:
+        causes = [e["cause"] for e in client.get("/api/attention").json()]
+    assert causes == (["cookie_signed_out"] if on_home else [])
+    # The same file is the same account and the same session.
+    assert _sql_rows(settings, "SELECT profile FROM membership") == [("main",)]
+    assert _sql_rows(settings, "SELECT block_count FROM cookie_profile") == [(2,)]
 
 
 @pytest.mark.anyio

@@ -89,8 +89,9 @@ async def _cookies(session: AsyncSession, base: str) -> list[Message]:
             "cookie_signed_out",
             name,
             f"**Cookie profile signed out**: {name}\n"
-            "Its account read failed, such as a logged-out cookie file. Members-only "
-            f"downloads and recordings with it fail until the file is replaced.\n{base}/settings",
+            "Its account read failed, such as a logged-out cookie file. Until the file is "
+            "replaced, members-only videos fail with it and other requests run without cookies.\n"
+            f"{base}/settings",
         )
         for name in names
     ]

@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy import Text, column, func, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from savetube import cookies
 from savetube.db.models import CookieProfile, Job, JobState
 from savetube.limits import (
     DISPATCH_ORDER,
@@ -115,13 +116,14 @@ async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Di
     await session.execute(
         update(Job).where(held_back, Job.deferred_until.is_not(None)).values(deferred_until=None)
     )
+    general = await cookies.general(session)
     # A paused profile holds back only the jobs that would download with it.
     for name, until in await session.execute(
         select(CookieProfile.name, CookieProfile.blocked_until).where(
             CookieProfile.blocked_until > now
         )
     ):
-        held = waiting_rows & Job.video_id.in_(videos_using(name, limits.cookie_profile))
+        held = waiting_rows & Job.video_id.in_(videos_using(name, general))
         if count := await _count(session, held & ~held_back):
             held_by[name] = (until, count)
         profile_deferred = None if limits.paused else max(until, opens or until)

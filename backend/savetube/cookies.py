@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from yt_dlp.utils import YoutubeDLError
 
 from savetube import limits, logs
+from savetube.attention import signed_out
 from savetube.config import Settings
 from savetube.db.models import CookieProfile, Membership, Video
 from savetube.logs import emit
@@ -31,6 +32,9 @@ Reader = Callable[[Path], tuple[str, str | None]]
 # A failed account read waits this long before the next try, unless the file
 # changed after a read that succeeded.
 ACCOUNT_RETRY = timedelta(hours=1)
+# A read that succeeded is repeated this often, because YouTube can end the session
+# of a file that never changes.
+ACCOUNT_RECHECK = timedelta(hours=6)
 
 
 def profiles(settings: Settings) -> list[str]:
@@ -76,8 +80,9 @@ async def read_accounts(
     sessionmaker: async_sessionmaker, settings: Settings, *, reader: Reader
 ) -> None:
     """Read the account of each recorded profile whose file changed since the
-    last successful read. One read at a time, none while a YouTube block
-    pauses downloads, and none after a read YouTube refused."""
+    last successful read, or whose last one is ACCOUNT_RECHECK old. One read
+    at a time, none while a YouTube block pauses downloads, and none after a
+    read YouTube refused."""
     present = profiles(settings)
     if not present:
         return
@@ -95,7 +100,7 @@ async def read_accounts(
     for row in rows:
         digest = hashlib.sha256((settings.cookies_dir / f"{row.name}{SUFFIX}").read_bytes())
         digest = digest.hexdigest()
-        if row.account_digest == digest:
+        if row.account_digest == digest and now - row.account_checked_at < ACCOUNT_RECHECK:
             continue
         failed_lately = (
             row.account_digest is None
@@ -119,12 +124,16 @@ async def _read_account(
     *,
     reader: Reader,
 ) -> bool:
-    """One read of a file whose sha256 `digest` differs from the stored
-    `previous`. False when YouTube refused this client, so no more follow.
+    """One read of a file with the sha256 `digest`, where `previous` is
+    the stored one. False when YouTube refused this client, so no more follow.
+
+    An unchanged file is the same account, so its repeated read only finds out
+    whether the session ended, which any other failure leaves open.
 
     A file that replaced one read before drops the profile's membership
     results, so the next poll checks the new account at once. A failed read
     leaves `previous` null, so a later replacement keeps the results."""
+    unchanged = previous == digest
     try:
         with tempfile.TemporaryDirectory(prefix="savetube-") as private:
             path = cookiefile(settings, profile, Path(private))
@@ -139,12 +148,14 @@ async def _read_account(
             exc_info=not isinstance(e, YoutubeDLError | NotSignedIn),
         )
         values: dict[str, Any] = dict(account_name=None, account_handle=None, account_digest=None)
+        if unchanged and not isinstance(e, NotSignedIn):
+            values = {}
         ok = not youtube_block(str(e))
     else:
         emit(log, logging.INFO, "cookies.account", profile=profile, name=name, handle=handle)
         values = dict(account_name=name, account_handle=handle, account_digest=digest)
         ok = True
-    if previous is not None or values["account_digest"] is not None:
+    if not unchanged and (previous is not None or values["account_digest"] is not None):
         # New content may hold a session googlevideo serves.
         values.update(blocked_until=None, block_count=0)
     async with sessionmaker() as session:
@@ -154,7 +165,7 @@ async def _read_account(
             .values(**values, account_checked_at=datetime.now(UTC))
         )
         dropped = 0
-        if previous is not None:
+        if previous is not None and not unchanged:
             result = await session.execute(delete(Membership).where(Membership.profile == profile))
             dropped = result.rowcount
             # The new account may hold another membership level.
@@ -162,10 +173,16 @@ async def _read_account(
                 update(Video).where(Video.members_level.is_not(None)).values(members_level=None)
             )
         await session.commit()
-    if previous is not None:
+    if previous is not None and not unchanged:
         emit(log, logging.INFO, "cookies.changed", profile=profile, memberships=dropped)
     return ok
 
 
 async def general(session: AsyncSession) -> str | None:
-    return (await limits.load(session)).cookie_profile
+    """The general profile, None for cookie-free requests. A signed-out one is
+    left out: YouTube answers its requests as a guest's anyway."""
+    name = (await limits.load(session)).cookie_profile
+    out = await session.scalar(
+        select(CookieProfile.name).where(CookieProfile.name == name, signed_out())
+    )
+    return name if out is None else None
