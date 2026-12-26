@@ -286,6 +286,23 @@ def test_a_dismissed_failure_stays_hidden_and_a_new_one_shows(settings):
     assert later == [("archive_failed", "2")]
 
 
+def test_restoring_a_dismissed_failure_lists_it_again_and_no_other(settings):
+    _videos(settings, "failed", "failed")
+    _job(settings, 1, "archive", "failed", "v1", "2026-11-01T00:00:00Z")
+    _job(settings, 2, "archive", "failed", "v2", "2026-11-02T00:00:00Z")
+
+    with _api(settings) as api:
+        _dismiss(api, "archive_failed", "1")
+        _dismiss(api, "archive_failed", "2")
+        r = api.post(
+            "/api/attention/restore", json={"items": [{"kind": "archive_failed", "key": "1"}]}
+        )
+        listed = _listed(api)
+
+    assert r.status_code == 204
+    assert listed == [("archive_failed", "1")]
+
+
 def test_a_source_failure_cannot_be_dismissed(settings):
     with _api(settings) as api:
         r = api.post(
@@ -484,7 +501,8 @@ def _playlist_run_cut_short(settings, *changes):
         " 60)",
         "INSERT INTO job (id, kind, state, video_id, attempts, finished_at) VALUES"
         " (1, 'archive', 'queued', 'v1', 0, NULL),"
-        " (2, 'archive', 'interrupted', 'v1', 1, now())",
+        # In the past, because the database server's clock can run ahead of this machine's.
+        " (2, 'archive', 'interrupted', 'v1', 1, now() - interval '1 minute')",
         # Above the ids here, so a poll's own job collides with none.
         "SELECT setval('job_id_seq', 100)",
         *changes,
@@ -637,6 +655,20 @@ def test_a_failed_archive_whose_retry_was_cancelled_reads_the_reason(settings, r
 
     with _api(settings) as api:
         assert [c for c, _, _ in _entries(api)] == home
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_a_failed_archive_is_retryable_until_a_later_run_was_cancelled(settings, cancelled):
+    if cancelled:
+        _cancelled_retry(settings, "failed", None)
+    else:
+        _videos(settings, "failed")
+        _job(settings, 1, "archive", "failed", "v1", "2026-11-01T00:00:00Z")
+
+    with _api(settings) as api:
+        [entry] = api.get("/api/attention").json()
+
+    assert [i["retryable"] for i in entry["items"]] == [not cancelled]
 
 
 def test_a_failure_after_the_users_rules_cancelled_an_earlier_retry_is_listed(settings):

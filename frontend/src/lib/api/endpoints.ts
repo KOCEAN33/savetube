@@ -51,6 +51,8 @@ type JobQuery = {
 export const mutations = {
   dismissAttention: (items: { kind: AttentionKind; key: string }[]) =>
     request<void>("POST", "/api/attention/dismiss", { items }),
+  restoreAttention: (items: { kind: AttentionKind; key: string }[]) =>
+    request<void>("POST", "/api/attention/restore", { items }),
   createSources: (body: SourceIn) => request<Source[]>("POST", "/api/sources", body),
   updateSource: (id: number, body: SourcePatch) =>
     request<Source>("PATCH", `/api/sources/${id}`, body),

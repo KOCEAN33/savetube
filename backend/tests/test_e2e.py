@@ -443,6 +443,13 @@ def test_a_video_that_is_no_live_has_no_format_watch(server, downloaded):
         headers=WRITE,
     )
     assert r.status_code == 422
+    # Nothing was dismissed, so there is nothing to restore.
+    r = server.post(
+        "/api/attention/restore",
+        json={"items": [{"kind": "archive_failed", "key": "1"}]},
+        headers=WRITE,
+    )
+    assert r.status_code == 204
     r = server.post(
         f"/api/videos/{VIDEO_ID}/formats/pick", json={"format_ids": ["251"]}, headers=WRITE
     )

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -45,7 +45,7 @@ from savetube.next_event import LEFT_TO_USER, next_events
 from savetube.poll import keeps_failing, polled
 from savetube.watch import replace_active, upgrades
 from savetube.web.api.deps import Session
-from savetube.web.api.jobs import job_reason
+from savetube.web.api.jobs import job_reason, retryable
 from savetube.web.api.schemas import Redacted
 from savetube.ytdl import network_error, youtube_block
 
@@ -69,6 +69,9 @@ class AttentionItem(BaseModel):
     at: datetime | None
     job_state: JobState | None = Field(
         description="The state of the archive, replace or record job. Null for any other item."
+    )
+    retryable: bool = Field(
+        False, description="POST /api/jobs/{id}/retry takes the archive or replace job."
     )
 
 
@@ -98,7 +101,7 @@ class DismissItem(BaseModel):
     key: str
 
 
-class DismissIn(BaseModel):
+class DismissalsIn(BaseModel):
     items: list[DismissItem] = Field(min_length=1, max_length=10_000)
 
 
@@ -158,7 +161,14 @@ def _short(text: str) -> str:
 async def _jobs(session: AsyncSession) -> list[_Found]:
     rows = (
         await session.execute(
-            select(Job, Video.title, Video.channel_id, Channel.name, next_run_cancelled())
+            select(
+                Job,
+                Video.title,
+                Video.channel_id,
+                Channel.name,
+                next_run_cancelled(),
+                retryable(),
+            )
             .join(Video, Video.id == Job.video_id)
             .join(Channel, Channel.id == Video.channel_id)
             .where(open_failure())
@@ -166,7 +176,7 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
     ).all()
     events = await next_events(session, [r[0] for r in rows], datetime.now(UTC))
     out = []
-    for job, title, channel_id, channel_name, cancelled in rows:
+    for job, title, channel_id, channel_name, cancelled, can_retry in rows:
         event = events.get(job.id)
         if event is None or event.event not in LEFT_TO_USER or cancelled in BY_USER:
             continue
@@ -194,6 +204,7 @@ async def _jobs(session: AsyncSession) -> list[_Found]:
                 log_tail=job.log_tail,
                 at=job.finished_at,
                 job_state=job.state,
+                retryable=can_retry,
             )
         )
     return out
@@ -372,7 +383,7 @@ async def attention(session: Session) -> list[AttentionOut]:
 
 
 @router.post("/attention/dismiss", status_code=204)
-async def dismiss(session: Session, body: DismissIn) -> None:
+async def dismiss(session: Session, body: DismissalsIn) -> None:
     refused = sorted({i.kind for i in body.items} - DISMISSABLE)
     if refused:
         raise HTTPException(status_code=422, detail=f"{', '.join(refused)} cannot be dismissed")
@@ -380,5 +391,18 @@ async def dismiss(session: Session, body: DismissIn) -> None:
         insert(AttentionDismissal)
         .values([{"kind": i.kind, "key": i.key} for i in body.items])
         .on_conflict_do_nothing()
+    )
+    await session.commit()
+
+
+@router.post("/attention/restore", status_code=204)
+async def restore(session: Session, body: DismissalsIn) -> None:
+    """Undo a dismissal. A failure fixed since stays off the lists."""
+    await session.execute(
+        delete(AttentionDismissal).where(
+            tuple_(AttentionDismissal.kind, AttentionDismissal.key).in_(
+                [(i.kind, i.key) for i in body.items]
+            )
+        )
     )
     await session.commit()

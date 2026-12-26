@@ -160,7 +160,7 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
           hint={`${INCLUDE_HINT} Saved on each change.`}
           words={channelWords.include_words}
           disabled={writing}
-          onChange={(include_words) => saveChannel.mutate({ ...channelWords, include_words })}
+          onChange={(include_words) => saveChannel.mutateAsync({ ...channelWords, include_words })}
         />
         <WordListEditor
           id="channel-exclude"
@@ -168,7 +168,7 @@ export function WordsSection({ channel, sources }: { channel: Channel; sources: 
           hint={`${EXCLUDE_HINT} Saved on each change.`}
           words={channelWords.exclude_words}
           disabled={writing}
-          onChange={(exclude_words) => saveChannel.mutate({ ...channelWords, exclude_words })}
+          onChange={(exclude_words) => saveChannel.mutateAsync({ ...channelWords, exclude_words })}
         />
         {WORD_FLAGS.map((f) => (
           <div key={f.key} className="flex flex-col gap-2">

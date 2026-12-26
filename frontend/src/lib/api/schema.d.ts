@@ -734,6 +734,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attention/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore
+         * @description Undo a dismissal. A failure fixed since stays off the lists.
+         */
+        post: operations["restore_api_attention_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -766,6 +786,12 @@ export interface components {
             at: string | null;
             /** @description The state of the archive, replace or record job. Null for any other item. */
             job_state: components["schemas"]["JobState"] | null;
+            /**
+             * Retryable
+             * @description POST /api/jobs/{id}/retry takes the archive or replace job.
+             * @default false
+             */
+            retryable?: boolean;
         };
         /** AttentionOut */
         AttentionOut: {
@@ -1119,11 +1145,6 @@ export interface components {
             /** Count */
             count: number;
         };
-        /** DismissIn */
-        DismissIn: {
-            /** Items */
-            items: components["schemas"]["DismissItem"][];
-        };
         /** DismissItem */
         DismissItem: {
             /**
@@ -1133,6 +1154,11 @@ export interface components {
             kind: "archive_failed" | "record_failed" | "replace_failed" | "encode_failed" | "held" | "source_failing" | "cookie_signed_out";
             /** Key */
             key: string;
+        };
+        /** DismissalsIn */
+        DismissalsIn: {
+            /** Items */
+            items: components["schemas"]["DismissItem"][];
         };
         /** DownloadSettingsIn */
         DownloadSettingsIn: {
@@ -3533,7 +3559,38 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DismissIn"];
+                "application/json": components["schemas"]["DismissalsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_attention_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissalsIn"];
             };
         };
         responses: {

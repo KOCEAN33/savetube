@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react"
-import { Link, Outlet, useRouteError, useSearchParams } from "react-router"
+import { Link, Outlet, useLocation, useRouteError, useSearchParams } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
+import { DismissUndo } from "@/components/dismiss-undo"
 import { DownloadBlocks } from "@/components/download-blocks"
 import { LeaveGuard } from "@/components/leave-guard"
 import { LoadNotice } from "@/components/load-notice"
@@ -17,6 +18,7 @@ import { getSidebarOpen, setSidebarOpen } from "@/lib/sidebar"
 export function AppLayout() {
   const me = useMe()
   const cameFrom = useCameFrom()
+  const { pathname } = useLocation()
   const [search, setSearch] = useSearchParams()
   const [sidebarOpen, setOpen] = useState(getSidebarOpen)
   const signedIn = Boolean(me.data)
@@ -65,6 +67,7 @@ export function AppLayout() {
             <Outlet context={cameFrom} />
           </LeaveGuard>
         </div>
+        <DismissUndo key={pathname} />
       </SidebarInset>
     </SidebarProvider>
   )

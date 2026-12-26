@@ -71,8 +71,9 @@ function describe(entry: AttentionEntry): Line {
       : items.length
   const one = total === 1
   const count = formatCount(total)
-  // Downloads has a Retry for a failed run, and none for one cut short.
   const failed = items.every((i) => i.job_state === "failed")
+  // Downloads has no Retry for a run cut short, or once a later run was cancelled.
+  const verb = items.every((i) => i.retryable) ? "Retry" : "See"
   const them = one ? "it" : "them"
   const channelPage = `/channels/${encodeURIComponent(channel_id ?? "")}?tab=settings`
   const videoPage = `/videos/${encodeURIComponent(video_id ?? "")}`
@@ -106,14 +107,14 @@ function describe(entry: AttentionEntry): Line {
       return {
         what: one ? `Download failed: ${title}` : `${count} downloads failed`,
         badge: "download",
-        action: `${failed ? "Retry" : "See"} ${them} on Downloads`,
+        action: `${verb} ${them} on Downloads`,
         to: failed ? "/downloads?state=failed" : "/downloads",
       }
     case "replace_failed":
       return {
         what: one ? `Format replace failed: ${title}` : `${count} format replaces failed`,
         badge: "replace",
-        action: one ? "Pick a format again" : `${failed ? "Retry" : "See"} them on Downloads`,
+        action: one ? "Pick a format again" : `${verb} them on Downloads`,
         to: one ? videoPage : failed ? "/downloads?state=failed" : "/downloads",
       }
     case "encode_failed":

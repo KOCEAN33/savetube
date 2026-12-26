@@ -136,7 +136,7 @@ class JobOut(_Out):
     )
 
 
-def _retryable() -> ColumnElement[bool]:
+def retryable() -> ColumnElement[bool]:
     """A failed archive job, the newest job of its video, whose video is not
     stored or deleted. Past its attempts, polls wait days between retries.
     Or a failed replace job, the newest replace of its stored video: no poll
@@ -210,7 +210,7 @@ async def jobs(
             Video.channel_id,
             Channel.name,
             Video.state,
-            _retryable(),
+            retryable(),
             open_failure(),
             dismissed_job(),
         )
@@ -263,7 +263,7 @@ async def retry_job(session: Session, job_id: int) -> dict[str, int]:
     if job is None:
         raise HTTPException(status_code=404, detail="no such job")
     ok = await session.scalar(
-        select(_retryable())
+        select(retryable())
         .select_from(Job)
         .join(Video, Video.id == Job.video_id)
         .where(Job.id == job_id)

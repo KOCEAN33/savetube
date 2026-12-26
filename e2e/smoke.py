@@ -155,6 +155,9 @@ def attention_item(kind: str, key: str, title: str = "A", **fields) -> dict:
         "channel_name": "E2E Main",
         "at": "2026-12-20T10:00:00Z",
         "job_state": "failed",
+        # As the API answers: only a failed archive or replace run takes a retry.
+        "retryable": kind in ("archive_failed", "replace_failed")
+        and fields.get("job_state", "failed") == "failed",
         **fields,
     }
 
@@ -387,6 +390,139 @@ def check_attention_groups(page: Page) -> str:
     )
     settle(page)
     return "11 entries on 8 lines, focus kept"
+
+
+def check_dismiss_undo(page: Page) -> str:
+    """Undo brings back every failure of the dismissed line, and the notice stays on its page."""
+    before = page.request.get(BASE + "/api/attention").json()
+    entry = next(e for e in before if e["cause"] == "needs_member")
+    assert len(entry["items"]) == 2, entry
+    page.goto(BASE + "/")
+    lines = page.get_by_role("list", name="Needs attention").get_by_role("listitem")
+    expect(lines).to_have_count(len(before))
+    member = lines.filter(has=page.get_by_text("member cookie", exact=False))
+    undo = page.get_by_role("button", name="Undo")
+    expect(undo).to_have_count(0)
+    member.get_by_role("button", name=DISMISS).click()
+    expect(lines).to_have_count(len(before) - 1)
+    undo.click()
+    expect(lines).to_have_count(len(before))
+    expect(undo).to_have_count(0)
+    assert page.request.get(BASE + "/api/attention").json() == before
+
+    serve_attention(page, before)
+    member.get_by_role("button", name=DISMISS).click()
+    expect(undo).to_be_visible()
+    page.locator("[data-slot=sidebar]").get_by_role("link", name="Live").click()
+    expect(page).to_have_url(BASE + "/live")
+    expect(undo).to_have_count(0)
+    settle(page)
+    return "2 failures restored"
+
+
+def check_first_channel(page: Page) -> str:
+    """Without a source or a video, Home offers the first channel in place of zeros."""
+    empty = {"sources": True}
+    patch_api(page, "/api/sources", lambda rows, _: [] if empty["sources"] else rows)
+    patch_api(page, "/api/stats/summary", lambda body, _: {**body, "video_count": 0})
+    page.goto(BASE + "/")
+    main = page.locator("main")
+    add = main.get_by_role("button", name="Add channel")
+    expect(add).to_be_visible()
+    settle(page)
+    expect(main.get_by_text("Total stored")).to_have_count(0)
+    add.click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    empty["sources"] = False
+    page.goto(BASE + "/")
+    expect(main.get_by_text("Total stored")).to_be_visible()
+    expect(add).to_have_count(0)
+    settle(page)
+    return "the button opens the dialog"
+
+
+def check_pause(page: Page) -> str:
+    """One click pauses, one resumes, and a refused pause says so."""
+    page.goto(BASE + "/")
+    header = page.locator("header")
+    pause = header.get_by_role("button", name="Pause")
+    resume = header.get_by_role("button", name="Resume")
+    down = {"now": True}
+
+    def answer(route):
+        if down["now"] and route.request.method != "GET":
+            route.fulfill(status=500, json={"detail": "down"})
+        else:
+            route.continue_()
+
+    page.route(lambda url: path_of(url) == "/api/download-settings/paused", answer)
+    pause.click()
+    expect(header.get_by_role("alert")).to_be_visible()
+    expect(pause).to_be_enabled()
+    down["now"] = False
+    pause.click()
+    expect(resume).to_be_visible()
+    expect(header.get_by_role("alert")).to_have_count(0)
+    resume.click()
+    expect(pause).to_be_visible()
+    settle(page)
+    return "no question asked"
+
+
+def check_failed_word(page: Page) -> str:
+    """A title word whose save fails stays in its box, and a stored one leaves it."""
+    channel = f"/api/channels/{MANIFEST['channel_id']}"
+    down = {"now": True}
+
+    def answer(route):
+        if down["now"] and route.request.method != "GET":
+            route.fulfill(status=500, json={"detail": "down"})
+        else:
+            route.continue_()
+
+    page.route(lambda url: path_of(url) == channel, answer)
+    page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}?tab=settings")
+    word = uuid4().hex
+    box = page.locator("#channel-exclude")
+    remove = page.get_by_role("button", name=f"Remove {word}")
+    box.fill(word)
+    box.press("Enter")
+    expect(page.locator("main").get_by_text("down", exact=False).first).to_be_visible()
+    expect(box).to_have_value(word)
+    down["now"] = False
+    page.get_by_role("button", name="Add", exact=True).nth(1).click()
+    expect(remove).to_be_visible()
+    expect(box).to_have_value("")
+    down["now"] = True
+    remove.click()
+    expect(page.locator("main").get_by_text("down", exact=False).first).to_be_visible()
+    expect(remove).to_be_enabled()
+    down["now"] = False
+    remove.click()
+    expect(remove).to_have_count(0)
+    settle(page)
+    return "kept until stored"
+
+
+def check_reduced_motion(page: Page) -> str:
+    """No dialog, menu or control animates for a user who asked for less motion."""
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(BASE + "/")
+    page.locator("[data-slot=sidebar]").get_by_role("button", name="Add channel").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    moving = page.evaluate(
+        """() => [...document.querySelectorAll('*')].filter((e) => {
+          const s = getComputedStyle(e)
+          return s.animationName !== 'none'
+            || s.transitionDuration.split(', ').some((d) => parseFloat(d) > 0)
+        }).map((e) => e.outerHTML.slice(0, 120))"""
+    )
+    assert not moving, moving[:3]
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    settle(page)
+    return "dialog opens and closes at once"
 
 
 def check_storage(page: Page) -> str:
@@ -2407,6 +2543,11 @@ CHECKS = [
     ("Home", check_home),
     ("Attention", check_attention),
     ("Attention groups", check_attention_groups),
+    ("Dismiss undo", check_dismiss_undo),
+    ("First channel", check_first_channel),
+    ("Pause", check_pause),
+    ("Failed word", check_failed_word),
+    ("Reduced motion", check_reduced_motion),
     ("Storage", check_storage),
     ("Chart", check_chart),
     ("Sources waiting", check_sources_waiting),
@@ -2472,6 +2613,8 @@ FAILING_API = {
     check_playlist_picker,
     check_job_focus,
     check_failed_jobs,
+    check_pause,
+    check_failed_word,
 }
 
 

@@ -33,22 +33,32 @@ export function WordListEditor({
   label: string
   hint: string
   words: string[]
-  onChange: (words: string[]) => void
+  // A list saved on each change returns its save, which rejects when it fails.
+  onChange: (words: string[]) => void | Promise<unknown>
   disabled?: boolean
 }) {
   const [draft, setDraft] = useState("")
   const full = words.length >= MAX_WORDS
   useUnsavedChanges(draft.trim() !== "")
 
-  function add() {
-    onChange(addWord(words, draft))
-    setDraft("")
+  // Whether the change was kept. The caller shows the error of a failed save.
+  async function change(next: string[]) {
+    try {
+      await onChange(next)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function add() {
+    if (await change(addWord(words, draft))) setDraft("")
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       e.preventDefault()
-      add()
+      void add()
     }
   }
 
@@ -69,7 +79,7 @@ export function WordListEditor({
           type="button"
           variant="outline"
           disabled={disabled || full || !draft.trim()}
-          onClick={add}
+          onClick={() => void add()}
         >
           Add
         </Button>
@@ -94,9 +104,9 @@ export function WordListEditor({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Remove ${w}`}
-                className="size-4 shrink-0"
+                className="shrink-0"
                 disabled={disabled}
-                onClick={() => onChange(words.filter((x) => x !== w))}
+                onClick={() => void change(words.filter((x) => x !== w))}
               >
                 <XIcon />
               </Button>
