@@ -80,6 +80,8 @@ def test_a_dropped_connection_resumes_inside_one_download(tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         params = build_params(tmp_path) | {"quiet": True, "noprogress": True}
+        # The random wait before a download has no part in the resume.
+        del params["sleep_interval"], params["max_sleep_interval"]
         target = tmp_path / "media.bin"
         with YoutubeDL(params) as ydl:
             ok = HttpFD(ydl, params).download(
