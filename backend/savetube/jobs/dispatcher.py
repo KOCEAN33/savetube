@@ -19,6 +19,7 @@ from savetube.limits import (
     load,
     lock,
     running,
+    videos_of_paused_channels,
     window_label,
     window_opens,
 )
@@ -66,6 +67,8 @@ class Dispatched:
     profile_held: dict[str, tuple[datetime, int]] = field(default_factory=dict)
     # Waiting members-only jobs with no member profile.
     no_member: int = 0
+    # Waiting jobs of a channel the user paused.
+    channel_paused: int = 0
 
 
 async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Dispatched:
@@ -73,7 +76,7 @@ async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Di
     jobs the user picked, then archive jobs, then automatic replace jobs. One
     per free slot, and only inside the download window, outside a
     block pause, under the daily cap, and while the user has not paused
-    downloads. Commits.
+    downloads or the job's channel. Commits.
 
     A waiting job is a queued archive job with no queue job. A dispatched job
     holds its slot until a worker takes it or hands it back.
@@ -101,12 +104,16 @@ async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Di
     deferred = None if limits.paused else opens
     max_concurrent = concurrency(limits)
     waiting_rows = queued & Job.queue_job_id.is_(None)
-    # A members-only job with no member profile waits, with no known end.
-    profile_held = waiting_rows & Job.video_id.in_(videos_without_member())
-    no_member = await _count(session, profile_held)
+    # A job of a paused channel waits, with no known end, and so does a
+    # members-only job with no member profile.
+    held_back = waiting_rows & Job.video_id.in_(videos_of_paused_channels())
+    channel_paused = await _count(session, held_back)
+    without_member = waiting_rows & Job.video_id.in_(videos_without_member())
+    no_member = await _count(session, without_member & ~held_back)
+    held_back = held_back | without_member
     held_by: dict[str, tuple[datetime, int]] = {}
     await session.execute(
-        update(Job).where(profile_held, Job.deferred_until.is_not(None)).values(deferred_until=None)
+        update(Job).where(held_back, Job.deferred_until.is_not(None)).values(deferred_until=None)
     )
     # A paused profile holds back only the jobs that would download with it.
     for name, until in await session.execute(
@@ -115,18 +122,18 @@ async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Di
         )
     ):
         held = waiting_rows & Job.video_id.in_(videos_using(name, limits.cookie_profile))
-        if count := await _count(session, held & ~profile_held):
+        if count := await _count(session, held & ~held_back):
             held_by[name] = (until, count)
         profile_deferred = None if limits.paused else max(until, opens or until)
         await session.execute(
             update(Job)
-            .where(held, ~profile_held, Job.deferred_until.is_distinct_from(profile_deferred))
+            .where(held, ~held_back, Job.deferred_until.is_distinct_from(profile_deferred))
             .values(deferred_until=profile_deferred)
         )
-        profile_held = profile_held | held
+        held_back = held_back | held
     await session.execute(
         update(Job)
-        .where(waiting_rows, ~profile_held, Job.deferred_until.is_distinct_from(deferred))
+        .where(waiting_rows, ~held_back, Job.deferred_until.is_distinct_from(deferred))
         .values(deferred_until=deferred)
     )
     started: list[int] = []
@@ -140,7 +147,7 @@ async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Di
             free = min(free, limits.daily_limit - today - dispatched)
         waiting = await session.scalars(
             select(Job.id)
-            .where(waiting_rows, ~profile_held)
+            .where(waiting_rows, ~held_back)
             .order_by(*DISPATCH_ORDER)
             .limit(max(free, 0))
         )
@@ -174,6 +181,7 @@ async def dispatch(session: AsyncSession, now: datetime, enqueue: Enqueue) -> Di
         capped_until=cap_end,
         profile_held=held_by,
         no_member=no_member,
+        channel_paused=channel_paused,
     )
 
 

@@ -23,7 +23,7 @@ from savetube.db.models import (
 from savetube.joblog import BLOCKED_LOG, NETWORK_LOG, PROFILE_BLOCKED_LOG
 from savetube.jobs.rows import LOG_TAIL_CHARS, _interrupt, _owner_lost
 from savetube.jobs.runners import DownloadFailed
-from savetube.limits import DOWNLOAD_KINDS, backoff, blocked, load, lock
+from savetube.limits import DOWNLOAD_KINDS, backoff, blocked, channel_paused, load, lock
 from savetube.logs import emit, human_duration
 from savetube.tz import TIMEZONE
 from savetube.ytdl import bare_unavailable
@@ -38,7 +38,7 @@ PAUSE_POLL_SECONDS = 5
 
 
 class Paused(Exception):
-    """The user paused archive downloads while this one ran."""
+    """The user paused archive downloads, or this one's channel, while it ran."""
 
 
 class Disowned(Exception):
@@ -49,8 +49,8 @@ class Disowned(Exception):
 async def _unless_paused[T](
     sessionmaker: async_sessionmaker, job_id: int, started_at: datetime, work: Awaitable[T]
 ) -> T:
-    """Await `work`, and cancel it when the user pauses archive downloads,
-    raising Paused, or when the job row is no longer the run's that set
+    """Await `work`, and cancel it when the user pauses archive downloads or
+    the video's channel, raising Paused, or when the job row is no longer the run's that set
     `started_at`, raising Disowned. A cancel kills the download child and
     keeps its parts, as a shutdown does."""
     task = asyncio.ensure_future(work)
@@ -61,7 +61,7 @@ async def _unless_paused[T](
                 break
             try:
                 async with sessionmaker() as session:
-                    paused = (await load(session)).paused
+                    paused = (await load(session)).paused or await channel_paused(session, job_id)
                     lost = await _owner_lost(session, job_id, started_at)
             except Exception as e:
                 # A database hiccup must not end a download that runs for hours.

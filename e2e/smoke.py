@@ -469,6 +469,41 @@ def check_pause(page: Page) -> str:
     return "no question asked"
 
 
+def check_channel_pause(page: Page) -> str:
+    """One click pauses one channel, a refused pause says so, and a reload keeps it."""
+    page.goto(f"{BASE}/channels/{MANIFEST['channel_id']}")
+    main = page.locator("main")
+    pause = main.get_by_role("button", name="Pause channel")
+    resume = main.get_by_role("button", name="Resume channel")
+    badge = main.get_by_text("Channel paused", exact=True)
+    down = {"now": True}
+
+    def answer(route):
+        if down["now"] and route.request.method == "PATCH":
+            route.fulfill(status=500, json={"detail": "down"})
+        else:
+            route.continue_()
+
+    page.route(lambda url: path_of(url).startswith("/api/channels/"), answer)
+    pause.click()
+    expect(main.get_by_role("alert")).to_have_text("Could not pause")
+    expect(badge).to_have_count(0)
+    down["now"] = False
+    at = pause.bounding_box()["y"]
+    pause.click()
+    expect(badge).to_be_visible()
+    assert resume.bounding_box()["y"] == at, "the button moved from under the pointer"
+    page.reload()
+    expect(badge).to_be_visible()
+    # The pause of every download is another switch.
+    expect(page.locator("header").get_by_role("button", name="Pause")).to_be_visible()
+    resume.click()
+    expect(pause).to_be_visible()
+    expect(badge).to_have_count(0)
+    settle(page)
+    return "one channel, kept over a reload"
+
+
 def check_failed_word(page: Page) -> str:
     """A title word whose save fails stays in its box, and a stored one leaves it."""
     channel = f"/api/channels/{MANIFEST['channel_id']}"
@@ -1214,7 +1249,7 @@ def check_channel_settings(page: Page) -> str:
 
     main.get_by_role("button", name="Stop queueing new videos").click()
     expect(main.get_by_text("New videos are not queued", exact=True)).to_be_visible()
-    expect(main.get_by_text("Videos already queued still download.")).to_be_visible()
+    expect(main.get_by_text("Only Pause channel holds videos already queued.")).to_be_visible()
     main.get_by_role("button", name="Queue new videos", exact=True).click()
     expect(main.get_by_role("button", name="Stop queueing new videos")).to_be_enabled()
     settle(page)
@@ -2546,6 +2581,7 @@ CHECKS = [
     ("Dismiss undo", check_dismiss_undo),
     ("First channel", check_first_channel),
     ("Pause", check_pause),
+    ("Channel pause", check_channel_pause),
     ("Failed word", check_failed_word),
     ("Reduced motion", check_reduced_motion),
     ("Storage", check_storage),
@@ -2614,6 +2650,7 @@ FAILING_API = {
     check_job_focus,
     check_failed_jobs,
     check_pause,
+    check_channel_pause,
     check_failed_word,
 }
 

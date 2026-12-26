@@ -58,6 +58,10 @@ class ChannelOut(_Out):
         description="Every source of the channel skips the title words. "
         "The other checks still apply."
     )
+    paused: bool = Field(
+        description="The user's pause of the channel's downloads: queued ones wait and "
+        "running ones stop. Polls and live recordings go on."
+    )
     avatar_url: str | None = Field(
         description="The profile picture YouTube serves. Null until a scan or a tab poll finds it."
     )
@@ -83,6 +87,7 @@ class ChannelPatch(BaseModel):
     members_all: bool | None = None
     playlists_pass: bool | None = None
     keep_all: bool | None = None
+    paused: bool | None = None
 
 
 _LOGGED = frozenset(
@@ -95,6 +100,7 @@ _LOGGED = frozenset(
         "members_all",
         "playlists_pass",
         "keep_all",
+        "paused",
     }
 )
 
@@ -115,6 +121,7 @@ def _channels_query():
             Channel.members_all,
             Channel.playlists_pass,
             Channel.keep_all,
+            Channel.paused,
             Channel.avatar_url,
             func.count(Video.id).label("video_count"),
             _size.label("bytes"),

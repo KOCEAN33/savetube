@@ -131,6 +131,8 @@ class Channel(Base):
     # Entries of every source of the channel skip all the title words. The
     # other checks still apply.
     keep_all: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # The user's pause of this channel's uploads, as DownloadSettings.paused is of all.
+    paused: Mapped[bool] = mapped_column(default=False, server_default=false())
     # The profile picture YouTube serves, from a tab listing. Null until a scan or
     # a tab poll finds it.
     avatar_url: Mapped[str | None] = mapped_column(Text)

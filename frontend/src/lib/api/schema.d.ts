@@ -945,6 +945,11 @@ export interface components {
              */
             keep_all: boolean;
             /**
+             * Paused
+             * @description The user's pause of the channel's downloads: queued ones wait and running ones stop. Polls and live recordings go on.
+             */
+            paused: boolean;
+            /**
              * Avatar Url
              * @description The profile picture YouTube serves. Null until a scan or a tab poll finds it.
              */
@@ -986,6 +991,8 @@ export interface components {
             playlists_pass?: boolean | null;
             /** Keep All */
             keep_all?: boolean | null;
+            /** Paused */
+            paused?: boolean | null;
         };
         /** ChannelPlaylist */
         ChannelPlaylist: {
@@ -1090,6 +1097,11 @@ export interface components {
              * @description Every source of the channel skips the title words. The other checks still apply.
              */
             keep_all: boolean;
+            /**
+             * Paused
+             * @description The user's pause of the channel's downloads: queued ones wait and running ones stop. Polls and live recordings go on.
+             */
+            paused: boolean;
             /**
              * Avatar Url
              * @description The profile picture YouTube serves. Null until a scan or a tab poll finds it.

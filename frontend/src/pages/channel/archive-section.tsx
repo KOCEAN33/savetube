@@ -364,7 +364,7 @@ export function ArchiveSection({ channel, sources }: { channel: Channel; sources
           </span>
           <span className="text-xs text-muted-foreground">
             {paused
-              ? "Polls still list the channel. Videos already queued still download."
+              ? "Polls still list the channel. Only Pause channel holds videos already queued."
               : "Each poll queues the new videos that pass the words."}
           </span>
         </div>

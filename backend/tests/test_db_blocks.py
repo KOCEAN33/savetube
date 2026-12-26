@@ -356,6 +356,81 @@ async def test_a_pause_interrupts_a_running_archive_download_and_keeps_its_parts
     assert line.levelno == logging.INFO and _fields(line)["reason"] == "paused by user"
 
 
+@pytest.mark.anyio
+async def test_dispatch_holds_only_the_jobs_of_a_paused_channel(settings):
+    _waiting_rows(
+        settings,
+        "UPDATE job SET state = 'succeeded' WHERE id = 10",
+        "UPDATE download_settings SET max_concurrent = 5",
+        "INSERT INTO channel (id, name, dir_name) VALUES ('UC2', 'B', 'B [UC2]')",
+        "UPDATE video SET channel_id = 'UC2' WHERE id = 'b'",
+        "UPDATE channel SET paused = true WHERE id = 'UC1'",
+        "UPDATE job SET deferred_until = now() + interval '1 hour' WHERE id = 12",
+        # A replace of the channel's stored live waits too.
+        "INSERT INTO job (id, kind, state, video_id, attempts, format_id) VALUES"
+        " (9, 'replace', 'queued', 'live', 0, '251')",
+    )
+    enqueued, jobs = await _dispatch(settings)
+    assert enqueued == [13]
+    # A pause has no known end.
+    assert jobs[12].deferred_until is None
+
+    _sql(settings, "UPDATE channel SET paused = false")
+    enqueued, _ = await _dispatch(settings)
+    assert enqueued == [12, 14, 9]
+
+
+@pytest.mark.anyio
+async def test_a_worker_hands_back_a_job_of_a_paused_channel(settings, caplog):
+    import logging
+
+    _job_rows(settings, "UPDATE channel SET paused = true")
+    with caplog.at_level(logging.INFO, logger="savetube"):
+        job, runner, _ = await _run(settings)
+    assert runner.params is None
+    assert job.state is JobState.QUEUED and job.queue_job_id is None and job.attempts == 0
+    [line] = _events(caplog, "job.returned")
+    assert _fields(line)["reason"] == "channel_paused"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("paused", "state"), [("UC1", "interrupted"), ("UC2", "succeeded")])
+async def test_a_channel_pause_interrupts_only_its_own_running_download(
+    settings, monkeypatch, paused, state
+):
+    from savetube.jobs import guards
+
+    monkeypatch.setattr(guards, "PAUSE_POLL_SECONDS", 0.05)
+    _job_rows(
+        settings,
+        "UPDATE channel SET format = 'wa'",
+        "INSERT INTO channel (id, name, dir_name) VALUES ('UC2', 'B', 'B [UC2]')",
+        "SELECT setval('job_id_seq', 200)",
+    )
+    finished = _finished()
+
+    async def downloading(params, report):
+        _sql(settings, f"UPDATE channel SET paused = true WHERE id = '{paused}'")
+        await asyncio.sleep(0.5)
+        return await finished(params, report)
+
+    jobs, video = await asyncio.wait_for(_run_steps(settings, _Steps(downloading)), 10)
+
+    assert state in [j.state for j in jobs.values()]
+    assert (video.state is VideoState.COMPLETE) == (state == "succeeded")
+
+
+def test_api_pauses_one_channel(settings):
+    _job_rows(settings)
+    with _api(settings) as client:
+        assert client.get("/api/channels").json()[0]["paused"] is False
+        assert client.patch("/api/channels/UC1", json={"paused": True}).json()["paused"] is True
+        # Saving another setting leaves the pause as it is.
+        client.patch("/api/channels/UC1", json={"keep_all": True})
+        assert client.get("/api/channels").json()[0]["paused"] is True
+        assert client.patch("/api/channels/UC1", json={"paused": False}).json()["paused"] is False
+
+
 def test_api_pauses_and_resumes_archive_downloads(settings, caplog):
     import logging
 

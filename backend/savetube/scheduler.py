@@ -157,14 +157,20 @@ class DispatchLog:
                 reason = "blocked"
             elif d.capped_until is not None:
                 reason = "daily_limit"
-            elif sum(n for _, n in d.profile_held.values()) + d.no_member >= d.waiting:
-                reason = "profile_blocked" if d.profile_held else "no_member"
+            elif (
+                sum(n for _, n in d.profile_held.values()) + d.no_member + d.channel_paused
+                >= d.waiting
+            ):
+                if d.profile_held:
+                    reason = "profile_blocked"
+                else:
+                    reason = "no_member" if d.no_member else "channel_paused"
             else:
                 reason = "window" if d.opens is not None else "slots"
         held = _held_label(d)
         if (reason, held) != self._reason:
             self._reason = (reason, held)
-            if reason in ("profile_blocked", "no_member"):
+            if reason in ("profile_blocked", "no_member", "channel_paused"):
                 emit(
                     log,
                     logging.INFO,
@@ -172,6 +178,7 @@ class DispatchLog:
                     reason=reason,
                     profiles=held or None,
                     no_member=d.no_member or None,
+                    channel_paused=d.channel_paused or None,
                     waiting=d.waiting,
                 )
             elif reason in ("window", "blocked"):
@@ -205,6 +212,7 @@ class DispatchLog:
                     max=d.max_concurrent,
                     profiles=held or None,
                     no_member=d.no_member or None,
+                    channel_paused=d.channel_paused or None,
                     waiting=d.waiting,
                 )
         now = self._clock()
@@ -228,6 +236,7 @@ class DispatchLog:
                 paused="yes" if d.paused else "no",
                 profiles_blocked=held or "none",
                 no_member=d.no_member,
+                channel_paused=d.channel_paused,
             )
 
 

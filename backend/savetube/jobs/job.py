@@ -55,6 +55,7 @@ from savetube.limits import (
     admit,
     blocked,
     capped,
+    channel_paused,
     downloaded_today,
     load,
     window_opens,
@@ -109,7 +110,7 @@ async def run(
     tools: integrity.Tools | None = None,
 ) -> None:
     """Run one job. A job outside the download window, with no free slot, at
-    the daily cap, or while paused, goes back to waiting for the dispatcher.
+    the daily cap, or while it or its channel is paused, goes back to waiting for the dispatcher.
     A pause while it runs interrupts it. A replace runs as an archive job
     does, up to the move into the tree, which savetube.jobs.replace takes
     over."""
@@ -185,6 +186,9 @@ async def _begin(
         limits = await admit(session, now)
         if limits is None:
             await _hand_back(session, job_id, video_id, now)
+            return None
+        if await channel_paused(session, job_id):
+            await _hand_back(session, job_id, video_id, now, reason="channel_paused")
             return None
         ratelimit = limits.rate_limit_bytes
         video = await session.get(Video, video_id)

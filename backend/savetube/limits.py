@@ -1,13 +1,21 @@
 """Download limits for archive jobs: a concurrency cap, a rate limit, a
 daily window in Asia/Seoul, a daily cap, a pause after a YouTube block, and
-the user's pause."""
+the user's pause of every download or of one channel's."""
 
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from savetube.db.models import CookieProfile, DownloadSettings, Job, JobKind, JobState
+from savetube.db.models import (
+    Channel,
+    CookieProfile,
+    DownloadSettings,
+    Job,
+    JobKind,
+    JobState,
+    Video,
+)
 from savetube.tz import TIMEZONE
 
 BLOCK_BACKOFF = timedelta(minutes=30)
@@ -92,6 +100,20 @@ def concurrency(limits: DownloadSettings) -> int:
 async def lock(session: AsyncSession) -> None:
     """Hold the slot lock until the transaction ends."""
     await session.execute(select(func.pg_advisory_xact_lock(_SLOT_LOCK)))
+
+
+def videos_of_paused_channels() -> Select[tuple[str]]:
+    return select(Video.id).join(Channel, Channel.id == Video.channel_id).where(Channel.paused)
+
+
+async def channel_paused(session: AsyncSession, job_id: int) -> bool:
+    """Whether the user paused the channel that uploaded the job's video."""
+    return await session.scalar(
+        select(Job.id)
+        .where(Job.id == job_id, Job.video_id.in_(videos_of_paused_channels()))
+        .exists()
+        .select()
+    )
 
 
 async def running(session: AsyncSession) -> int:
