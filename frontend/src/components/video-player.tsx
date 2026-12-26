@@ -212,7 +212,7 @@ export function VideoPlayer({
             preload="metadata"
             src={api.audioUrl(video.id)}
             onError={() => setAudioFailed(true)}
-            className="h-9 max-w-full"
+            className="h-9 min-w-60 flex-1"
           />
         </div>
       ) : (

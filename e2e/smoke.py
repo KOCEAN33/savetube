@@ -1842,6 +1842,8 @@ def check_player_width(page: Page) -> str:
     expect(widen).to_be_visible()
     assert beside(), "the page does not open narrow"
     small = player.bounding_box()["width"]
+    audio = page.locator("main audio").bounding_box()["width"]
+    assert audio > small * 0.7, f"the audio player is {audio} px under {small} px of video"
     player.evaluate("v => { v.muted = true; v.loop = true; window.player = v; return v.play() }")
     widen.click()
     expect(narrow).to_be_visible()

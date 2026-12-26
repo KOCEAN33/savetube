@@ -371,16 +371,18 @@ function MembershipTable({ channels, profiles }: { channels: Channel[]; profiles
         <Table>
           <TableHeader className="bg-muted">
             <TableRow>
-              <TableHead>Channel</TableHead>
+              <TableHead className="min-w-32">Channel</TableHead>
               {profiles.map((p) => (
-                <TableHead key={p.name}>{profileLabel(p.name, profiles)}</TableHead>
+                <TableHead key={p.name} className="min-w-32 whitespace-normal wrap-anywhere">
+                  {profileLabel(p.name, profiles)}
+                </TableHead>
               ))}
             </TableRow>
           </TableHeader>
           <TableBody>
             {checked.map((c) => (
               <TableRow key={c.id}>
-                <TableCell>
+                <TableCell className="whitespace-normal wrap-anywhere">
                   <Link className="hover:underline" to={`/channels/${encodeURIComponent(c.id)}`}>
                     {c.name}
                   </Link>
@@ -390,7 +392,7 @@ function MembershipTable({ channels, profiles }: { channels: Channel[]; profiles
                   return (
                     <TableCell key={p.name}>
                       {m ? (
-                        <span className="flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <Badge variant={m.is_member ? "default" : "secondary"}>
                             {m.is_member ? "member" : "not a member"}
                           </Badge>
