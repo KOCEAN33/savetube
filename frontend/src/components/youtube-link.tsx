@@ -20,6 +20,7 @@ function YouTubeLink({
     <a
       className={cn(
         "inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline",
+        iconOnly && "size-6 justify-center",
         className,
       )}
       href={href}

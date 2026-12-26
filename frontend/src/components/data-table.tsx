@@ -113,7 +113,7 @@ function BreakdownTable({ data }: { data: BreakdownRow[] }) {
                       {header.isPlaceholder ? null : (
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1"
+                          className="inline-flex min-h-6 items-center gap-1"
                           onClick={header.column.getToggleSortingHandler()}
                         >
                           <FlexRender header={header} />

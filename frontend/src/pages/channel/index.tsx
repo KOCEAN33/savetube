@@ -112,7 +112,7 @@ function ChannelView({ channel, sources }: { channel: Channel; sources: Source[]
             >
               {TAB_LABEL[t]}
               {count(t) !== undefined && (
-                <span className="text-sm tabular-nums opacity-60">{formatCount(count(t) ?? 0)}</span>
+                <span className="text-sm tabular-nums">{formatCount(count(t) ?? 0)}</span>
               )}
             </ToggleGroupItem>
           ))}

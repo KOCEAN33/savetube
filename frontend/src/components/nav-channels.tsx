@@ -42,7 +42,7 @@ export function NavChannels() {
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Channels{channels.data && ` (${tracked.length})`}</SidebarGroupLabel>
-      <SidebarGroupAction title="Add channel" onClick={() => setAdding(true)}>
+      <SidebarGroupAction title="Add channel" className="top-3 w-6" onClick={() => setAdding(true)}>
         <PlusIcon />
         <span className="sr-only">Add channel</span>
       </SidebarGroupAction>

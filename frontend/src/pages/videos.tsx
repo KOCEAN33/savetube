@@ -264,7 +264,7 @@ function SortHead({
     <TableHead className={className} aria-sort={sorted}>
       <button
         type="button"
-        className="inline-flex items-center gap-1 hover:underline"
+        className="inline-flex min-h-6 items-center gap-1 hover:underline"
         onClick={() => onOrder(order === most ? least : most)}
       >
         {label}

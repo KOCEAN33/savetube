@@ -149,7 +149,7 @@ export function FormatWatchCard({
       <CardTitle>
         <button
           type="button"
-          className="flex items-center gap-1 hover:underline"
+          className="flex min-h-6 items-center gap-1 hover:underline"
           aria-expanded={open}
           aria-controls="format-watch-details"
           onClick={() => onOpen(!open)}

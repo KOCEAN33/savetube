@@ -46,7 +46,7 @@ export function LoginWall() {
               {Object.hasOwn(AUTH_ERROR_TEXT, error)
                 ? AUTH_ERROR_TEXT[error]
                 : AUTH_ERROR_FALLBACK}{" "}
-              <span className="font-mono text-xs opacity-70">({error})</span>
+              <span className="font-mono text-xs">({error})</span>
             </p>
           )}
           <Button asChild className="w-full">
