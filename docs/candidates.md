@@ -16,11 +16,7 @@ Work not scheduled yet. An item leaves when it is built or rejected.
 
 Each starts when the user asks for it:
 
-- No `DESIGN.md` holds the type, radius, shadow, and spacing values, which vary between components.
-- The Memberships table on Settings scrolls inside itself when channel or profile names are very long, so a profile's column can sit out of view. It shows full names on purpose.
-- With 22 or more 10-minute sources a dead connection stretches a poll round past an hour, and Home then leaves the failing sources out.
 - `make e2e-smoke` runs in Chrome only. In Playwright's WebKit a stored MKV has no player, only the text that stands in for it. In WebKit and Firefox the table header scrolls away with a long list, because they lack single-axis scroll boxes. No touch screen is checked.
-- A channel pause that also holds queued and running downloads. `source.archiving` only stops polls from queuing.
 
 ## Bugs and gaps
 
@@ -30,4 +26,3 @@ Each starts when the user asks for it:
 - Failure lines log the exception class only (`logs.error_text`), and no column keeps the text for `membership.check_failed`, `live.probe_failed`, `live.check_failed`, `scan.profile_failed`, `scan.failed`, `cookies.account_failed`, `staging.move_failed`, `audio.failed`, `audio.skipped`, `record.integrity_failed`, `record.duration_failed`, `job.progress_failed`, `job.pause_check_failed`, `job.control_refused`, `encode.swap_failed`, `watch.failed`, `watch.ffprobe_failed` and `notify.failed`. Diagnosing one of them needs a stored reason or a caller-safe message from savetube's own exception.
 - No alert rule exists for failed recorder Jobs or an expired cookie. The rules live outside this repo. The scheduler's `/metrics` serves `savetube_jobs` by kind and state and `savetube_cookie_account_read_timestamp_seconds` per profile, but an account is read once per file content, so that timestamp does not age when a cookie expires.
 - The recorder's own `record.start`, `record.failed` and `record.done` lack `channel` and `title`: the recorder runs without the database, and its arguments (`recorder_args.Recording`) carry neither.
-- The "Audio only" player is too narrow to seek comfortably. The `<audio>` in `frontend/src/components/video-player.tsx` sets no width, so Chrome draws its default width. Low priority, because the video player is the main view.
