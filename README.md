@@ -15,8 +15,8 @@ How the parts fit: `docs/architecture.md`. Decisions: `docs/adr/`.
 
 ## Develop
 
-1. `cp .env.sample .env` and fill it in. The database is a Postgres container on the docker engine, published on loopback. `make db` starts it, and `make check` and `make web` start it on demand. Its data is a named volume and disposable.
-2. `uv sync --project backend`, then `make check` and `make lint`. `make check` needs the docker engine and the `helm` binary.
+1. `cp .env.sample .env` and fill it in. The database is a Postgres container on the docker engine, published on loopback. `make db` starts it, and `make web` starts it on demand. Its data is a named volume and disposable.
+2. `uv sync --project backend`, then `make check` and `make lint`. `make check` needs the `helm` binary. It downloads a Postgres of its own on an Apple silicon Mac, and uses the container elsewhere.
 3. `make web` migrates the dev database and serves the API on `127.0.0.1:8000`. `cd frontend && pnpm dev` serves the UI on `127.0.0.1:5173` and proxies `/api` and `/auth` to it.
 4. `git config core.hooksPath .githooks`. Work lands on main directly. The pre-push hook runs the lint and the tests that need no database before a push to main.
 

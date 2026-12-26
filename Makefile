@@ -7,15 +7,17 @@ AST_GREP ?= ast-grep
 
 .PHONY: db check lint lint-comments api-types api-types-check web e2e-smoke
 
-# The dev Postgres container: starts it, or reuses the one that exists, and
-# waits until it answers.
+# The dev Postgres container of `make web`: starts it, or reuses the one that
+# exists, and waits until it answers.
 db:
 	@scripts/test-db.sh
 
 # The DB-gated tests skip when SAVETUBE_TEST_DATABASE_URL is unset, so the gate
 # runs them under the script that sets it.
+# Six workers leave cores free for the other sessions on the owner's Mac.
+TEST_WORKERS ?= 6
 check:
-	@scripts/test-db.sh $(PY) pytest -q backend/tests
+	@scripts/test-db.sh $(PY) pytest -q -n $(TEST_WORKERS) --dist worksteal backend/tests
 
 lint:
 	cd backend && uv run ruff check

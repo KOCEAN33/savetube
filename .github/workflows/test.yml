@@ -39,7 +39,7 @@ jobs:
       # test_chart.py renders the chart with helm.
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: make lint
-      - run: uv run --project backend pytest -q backend/tests
+      - run: uv run --project backend pytest -q -n auto --dist worksteal backend/tests
 
   frontend:
     runs-on: ubuntu-latest

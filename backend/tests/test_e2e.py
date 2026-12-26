@@ -557,7 +557,8 @@ def test_title_previews(server, seeded):
 
 
 def test_a_playlist_source_lifecycle(server):
-    url = f"https://www.youtube.com/playlist?list={PLAYLIST_ID}"
+    # Not PLAYLIST_ID, whose source the channel scan's test leaves behind.
+    url = "https://www.youtube.com/playlist?list=PLe2ePlaylist02"
     r = server.post("/api/sources", json={"url": url, "poll_interval_minutes": 60}, headers=WRITE)
     assert r.status_code == 201
     [source] = r.json()

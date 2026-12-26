@@ -1,6 +1,6 @@
 """Runs against a real Postgres. SAVETUBE_TEST_DATABASE_URL is an admin URL whose
-role has CREATEDB. Each run creates and drops its own database,
-savetube_test_<unix seconds>_<hex>, so concurrent runs against one server do not collide.
+role has CREATEDB. Each run, and each pytest-xdist worker of a run, creates and drops its
+own database, savetube_test_<unix seconds>_<hex>, so they do not collide on one server.
 Setup also drops databases of that pattern older than 24 hours, which killed runs leave behind.
 
 The run's database is migrated once. Before each test the `settings` fixture puts it back

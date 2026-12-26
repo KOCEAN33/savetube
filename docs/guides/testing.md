@@ -1,5 +1,15 @@
 # Testing and checks
 
+## Suites
+
+`make check` runs the backend tests on 6 processes, and `TEST_WORKERS` changes that. `make e2e-smoke` runs the smoke checks in 6 groups, each on an instance of its own, and `SAVETUBE_E2E_GROUPS=1` runs them one by one. A test or check that passes alone and fails beside others is a defect.
+
+On an Apple silicon Mac both use a Postgres process of the Mac's own on a Unix socket, which `scripts/test-db.sh` installs in `~/.cache/savetube-test-pg` and leaves running. To open a shell in it:
+
+```sh
+scripts/test-db.sh sh -c 'psql "$SAVETUBE_TEST_DATABASE_URL"'
+```
+
 ## CI run on this Mac
 
 Homebrew's ffmpeg is a newer major version than the image's, so a test that passes on this Mac can fail in CI: Debian's SVT-AV1 refuses frames under 64 pixels. To repeat the CI run locally, run the suite in the same base image against a throwaway server. The engine may be remote, so the checkout goes in through stdin, not a bind mount. `pg_isready` without `-h` checks the Unix socket, which answers while initdb's temporary server runs:
@@ -13,7 +23,7 @@ git ls-files -z -co --exclude-standard | COPYFILE_DISABLE=1 tar --no-xattrs --nu
   mkdir /src && cd /src && tar -xf - &&
   apt-get update && apt-get install -y --no-install-recommends ffmpeg && pip install uv &&
   CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv SAVETUBE_TEST_DATABASE_URL=postgres://postgres:postgres@savetube-ci-pg:5432/postgres \
-  uv run --project backend pytest -q backend/tests'
+  uv run --project backend pytest -q -n auto --dist worksteal backend/tests'
 docker rm -f savetube-ci-pg && docker network rm savetube-ci
 ```
 
