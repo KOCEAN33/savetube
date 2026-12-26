@@ -362,6 +362,33 @@ async def test_a_source_is_on_home_once_its_polls_failed_for_three_intervals_or_
     assert answers == on_home
 
 
+@pytest.mark.parametrize(
+    ("others", "enabled", "on_home"),
+    [(0, True, [False, False]), (23, True, [False, True]), (23, False, [False, False])],
+    ids=["alone", "many_sources", "many_disabled_sources"],
+)
+async def test_a_round_that_many_sources_stretch_past_an_hour_is_no_gap(
+    settings, others, enabled, on_home
+):
+    await _listed(settings, _entry())
+    _sql(
+        settings,
+        "UPDATE source SET poll_interval_minutes = 10",
+        "INSERT INTO source (id, url, kind, channel_id, enabled, poll_interval_minutes)"
+        f" SELECT 100 + n, 'https://a/' || n, 'tab', 'UC1', {enabled}, 10"
+        f" FROM generate_series(1, {others}) n",
+    )
+
+    answers = []
+    for _ in on_home:
+        await _fail_poll(
+            settings, "ERROR: [youtube:tab] @a: The read operation timed out", 65 * MINUTE
+        )
+        answers.append(_home(settings) == [("source_failing", ["1"])])
+
+    assert answers == on_home
+
+
 async def test_a_failure_no_source_lists_anymore_is_retried_by_nothing(settings):
     await _listed(settings, _entry())
     _sql(settings, _failures(1))

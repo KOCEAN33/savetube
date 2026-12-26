@@ -59,9 +59,11 @@ FAILING_INTERVALS = 3
 FAILING_SPAN = timedelta(days=1)
 # Polls further apart than this many intervals, or than GAP_SPAN when that is longer,
 # say nothing about the time between them. Polls run one at a time and a dead
-# connection holds each for minutes, so short intervals stretch in an outage.
+# connection holds each for up to POLL_STALL, so in an outage a round of every
+# source sets the time between the polls of one.
 GAP_INTERVALS = 2
 GAP_SPAN = timedelta(hours=1)
+POLL_STALL = timedelta(minutes=3)
 # Live detection owns these. An archive download of one would wait or fail.
 _UNFINISHED_LIVE = frozenset({"is_live", "is_upcoming", "post_live"})
 
@@ -94,13 +96,20 @@ def keeps_failing(source: Source) -> bool:
     return source.last_polled_at - source.failing_since >= span
 
 
-def _failing_since(source: Source, now: datetime) -> datetime:
+async def _failing_since(session: AsyncSession, source: Source, now: datetime) -> datetime:
     """The `failing_since` of a source whose poll at `now` failed. Read before
     `last_polled_at` moves to `now`. It starts again after a gap in the polls,
     such as a disabled source or a stopped scheduler."""
     if source.failing_since is None or source.last_polled_at is None:
         return now
-    gap = max(GAP_INTERVALS * timedelta(minutes=source.poll_interval_minutes), GAP_SPAN)
+    parent = aliased(Source)
+    sources = await session.scalar(
+        select(func.count(Source.id))
+        .outerjoin(parent, parent.id == Source.parent_id)
+        .where(polled(parent))
+    )
+    interval = timedelta(minutes=source.poll_interval_minutes)
+    gap = max(GAP_INTERVALS * interval, GAP_SPAN, sources * POLL_STALL)
     return now if now - source.last_polled_at > gap else source.failing_since
 
 
@@ -727,7 +736,7 @@ async def _poll_source(
         )
         async with sessionmaker() as session:
             source = await session.get(Source, source_id)
-            source.failing_since = _failing_since(source, now)
+            source.failing_since = await _failing_since(session, source, now)
             source.last_polled_at = now
             source.last_error = logs.clip(f"{type(e).__name__}: {e}", logs.STORED_CHARS)
             await session.commit()
