@@ -93,7 +93,8 @@ async def test_a_block_while_paused_interrupts_without_lengthening_the_pause(set
         _sql(
             settings,
             "UPDATE download_settings SET block_count = 1,"
-            " blocked_until = now() + interval '30 minutes'",
+            # A minute short, because the database server's clock can run ahead.
+            " blocked_until = now() + interval '29 minutes'",
         )
         raise DownloadFailed("ERROR: unable to download video data: HTTP Error 429")
 
