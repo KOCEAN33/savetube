@@ -1,6 +1,24 @@
 {
   "diagnostics": [
     {
+      "message": "Unexpected empty block statements",
+      "code": "eslint(no-empty)",
+      "severity": "error",
+      "url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-empty.html",
+      "help": "Remove this block or add a comment inside it",
+      "filename": ".claude/skills/verify-savetube/scripts/fixtures.js",
+      "labels": [
+        {
+          "span": {
+            "offset": 10821,
+            "length": 2,
+            "line": 69,
+            "column": 112
+          }
+        }
+      ]
+    },
+    {
       "message": "Promises must be awaited, add void operator to ignore.",
       "code": "typescript(no-floating-promises)",
       "severity": "error",
@@ -11,17 +29,17 @@
         {
           "label": "This unhandled promise-like value has type `Promise<void>`.",
           "span": {
-            "offset": 3710,
+            "offset": 3804,
             "length": 65,
-            "line": 101,
+            "line": 103,
             "column": 7
           }
         },
         {
           "span": {
-            "offset": 3710,
+            "offset": 3804,
             "length": 65,
-            "line": 101,
+            "line": 103,
             "column": 7
           }
         }
@@ -38,17 +56,17 @@
         {
           "label": "This unhandled promise-like value has type `Promise<void>`.",
           "span": {
-            "offset": 3782,
+            "offset": 3876,
             "length": 64,
-            "line": 102,
+            "line": 104,
             "column": 7
           }
         },
         {
           "span": {
-            "offset": 3782,
+            "offset": 3876,
             "length": 64,
-            "line": 102,
+            "line": 104,
             "column": 7
           }
         }
@@ -65,17 +83,17 @@
         {
           "label": "This unhandled promise-like value has type `void | Promise<void>`.",
           "span": {
-            "offset": 3868,
+            "offset": 4073,
             "length": 55,
-            "line": 104,
+            "line": 108,
             "column": 7
           }
         },
         {
           "span": {
-            "offset": 3868,
+            "offset": 4073,
             "length": 55,
-            "line": 104,
+            "line": 108,
             "column": 7
           }
         }
@@ -92,17 +110,17 @@
         {
           "label": "This unhandled promise-like value has type `void | Promise<void>`.",
           "span": {
-            "offset": 5760,
+            "offset": 4262,
             "length": 27,
-            "line": 192,
+            "line": 141,
             "column": 21
           }
         },
         {
           "span": {
-            "offset": 5760,
+            "offset": 4262,
             "length": 27,
-            "line": 192,
+            "line": 141,
             "column": 21
           }
         }
@@ -118,17 +136,17 @@
         {
           "label": "This callback has type `() => Promise<void>`.",
           "span": {
-            "offset": 18034,
+            "offset": 17061,
             "length": 2,
-            "line": 479,
+            "line": 462,
             "column": 33
           }
         },
         {
           "span": {
-            "offset": 18034,
+            "offset": 17061,
             "length": 2,
-            "line": 479,
+            "line": 462,
             "column": 33
           }
         }
@@ -145,7 +163,7 @@
         {
           "label": "This unhandled promise-like value has type `Promise<void>`.",
           "span": {
-            "offset": 3492,
+            "offset": 3501,
             "length": 65,
             "line": 88,
             "column": 7
@@ -153,7 +171,7 @@
         },
         {
           "span": {
-            "offset": 3492,
+            "offset": 3501,
             "length": 65,
             "line": 88,
             "column": 7
@@ -226,17 +244,17 @@
         {
           "label": "This unhandled promise-like value has type `Promise<void>`.",
           "span": {
-            "offset": 4060,
+            "offset": 4344,
             "length": 70,
-            "line": 106,
+            "line": 110,
             "column": 7
           }
         },
         {
           "span": {
-            "offset": 4060,
+            "offset": 4344,
             "length": 70,
-            "line": 106,
+            "line": 110,
             "column": 7
           }
         }
@@ -253,44 +271,17 @@
         {
           "label": "This unhandled promise-like value has type `Promise<void>`.",
           "span": {
-            "offset": 4319,
+            "offset": 4603,
             "length": 70,
-            "line": 113,
+            "line": 117,
             "column": 7
           }
         },
         {
           "span": {
-            "offset": 4319,
+            "offset": 4603,
             "length": 70,
-            "line": 113,
-            "column": 7
-          }
-        }
-      ]
-    },
-    {
-      "message": "Promises must be awaited, add void operator to ignore.",
-      "code": "typescript(no-floating-promises)",
-      "severity": "error",
-      "url": "https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-floating-promises.html",
-      "help": "The promise must end with a call to .catch, or end with a call to .then with a rejection handler, or be explicitly marked as ignored with the `void` operator.",
-      "filename": "frontend/src/pages/settings.tsx",
-      "labels": [
-        {
-          "label": "This unhandled promise-like value has type `Promise<void>`.",
-          "span": {
-            "offset": 9763,
-            "length": 70,
-            "line": 268,
-            "column": 7
-          }
-        },
-        {
-          "span": {
-            "offset": 9763,
-            "length": 70,
-            "line": 268,
+            "line": 117,
             "column": 7
           }
         }
@@ -307,25 +298,25 @@
         {
           "label": "This unhandled promise-like value has type `void | Promise<void>`.",
           "span": {
-            "offset": 8690,
-            "length": 47,
-            "line": 259,
-            "column": 25
+            "offset": 11264,
+            "length": 25,
+            "line": 340,
+            "column": 17
           }
         },
         {
           "span": {
-            "offset": 8690,
-            "length": 47,
-            "line": 259,
-            "column": 25
+            "offset": 11264,
+            "length": 25,
+            "line": 340,
+            "column": 17
           }
         }
       ]
     }
   ],
-  "number_of_files": 71,
+  "number_of_files": 94,
   "number_of_rules": 6,
   "threads_count": 4,
-  "start_time": 0.743820387
+  "start_time": 0.638730522
 }

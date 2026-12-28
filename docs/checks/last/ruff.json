@@ -384,17 +384,17 @@
     "code": "TRY003",
     "end_location": {
       "column": 87,
-      "row": 54
+      "row": 58
     },
     "filename": "backend/savetube/cookies.py",
     "fix": null,
     "location": {
       "column": 15,
-      "row": 54
+      "row": 58
     },
     "message": "Avoid specifying long messages outside the exception class",
     "name": "raise-vanilla-args",
-    "noqa_row": 54,
+    "noqa_row": 58,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-vanilla-args"
   },
@@ -403,17 +403,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 132
+      "row": 141
     },
     "filename": "backend/savetube/cookies.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 132
+      "row": 141
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 132,
+    "noqa_row": 141,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -859,17 +859,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 29,
-      "row": 150
+      "row": 159
     },
     "filename": "backend/savetube/jobs/dispatcher.py",
     "fix": null,
     "location": {
       "column": 20,
-      "row": 150
+      "row": 159
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 150,
+    "noqa_row": 159,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -897,17 +897,17 @@
     "code": "TRY003",
     "end_location": {
       "column": 60,
-      "row": 169
+      "row": 170
     },
     "filename": "backend/savetube/jobs/job.py",
     "fix": null,
     "location": {
       "column": 19,
-      "row": 169
+      "row": 170
     },
     "message": "Avoid specifying long messages outside the exception class",
     "name": "raise-vanilla-args",
-    "noqa_row": 169,
+    "noqa_row": 170,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-vanilla-args"
   },
@@ -916,17 +916,17 @@
     "code": "TRY003",
     "end_location": {
       "column": 69,
-      "row": 171
+      "row": 172
     },
     "filename": "backend/savetube/jobs/job.py",
     "fix": null,
     "location": {
       "column": 19,
-      "row": 171
+      "row": 172
     },
     "message": "Avoid specifying long messages outside the exception class",
     "name": "raise-vanilla-args",
-    "noqa_row": 171,
+    "noqa_row": 172,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-vanilla-args"
   },
@@ -935,17 +935,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 25,
-      "row": 445
+      "row": 449
     },
     "filename": "backend/savetube/jobs/job.py",
     "fix": null,
     "location": {
       "column": 16,
-      "row": 445
+      "row": 449
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 445,
+    "noqa_row": 449,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -954,17 +954,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 761
+      "row": 765
     },
     "filename": "backend/savetube/jobs/job.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 761
+      "row": 765
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 761,
+    "noqa_row": 765,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -973,17 +973,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 172
+      "row": 185
     },
     "filename": "backend/savetube/jobs/recording.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 172
+      "row": 185
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 172,
+    "noqa_row": 185,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -992,17 +992,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 230
+      "row": 243
     },
     "filename": "backend/savetube/jobs/recording.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 230
+      "row": 243
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 230,
+    "noqa_row": 243,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -1011,17 +1011,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 252
+      "row": 265
     },
     "filename": "backend/savetube/jobs/recording.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 252
+      "row": 265
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 252,
+    "noqa_row": 265,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -1220,17 +1220,17 @@
     "code": "TRY301",
     "end_location": {
       "column": 26,
-      "row": 564
+      "row": 717
     },
     "filename": "backend/savetube/poll.py",
     "fix": null,
     "location": {
       "column": 13,
-      "row": 564
+      "row": 717
     },
     "message": "Abstract `raise` to an inner function",
     "name": "raise-within-try",
-    "noqa_row": 564,
+    "noqa_row": 717,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-within-try"
   },
@@ -1239,17 +1239,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 571
+      "row": 725
     },
     "filename": "backend/savetube/poll.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 571
+      "row": 725
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 571,
+    "noqa_row": 725,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -1258,17 +1258,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 29,
-      "row": 708
+      "row": 863
     },
     "filename": "backend/savetube/poll.py",
     "fix": null,
     "location": {
       "column": 20,
-      "row": 708
+      "row": 863
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 708,
+    "noqa_row": 863,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -1410,17 +1410,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 25,
-      "row": 355
+      "row": 364
     },
     "filename": "backend/savetube/scheduler.py",
     "fix": null,
     "location": {
       "column": 16,
-      "row": 355
+      "row": 364
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 355,
+    "noqa_row": 364,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -1543,17 +1543,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 29,
-      "row": 197
+      "row": 205
     },
     "filename": "backend/savetube/watch.py",
     "fix": null,
     "location": {
       "column": 20,
-      "row": 197
+      "row": 205
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 197,
+    "noqa_row": 205,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },
@@ -1562,17 +1562,17 @@
     "code": "BLE001",
     "end_location": {
       "column": 21,
-      "row": 242
+      "row": 250
     },
     "filename": "backend/savetube/watch.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 242
+      "row": 250
     },
     "message": "Do not catch blind exception: `Exception`",
     "name": "blind-except",
-    "noqa_row": 242,
+    "noqa_row": 250,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/blind-except"
   },

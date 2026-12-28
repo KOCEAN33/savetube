@@ -6,18 +6,18 @@
         "endLoc": {
           "column": 17,
           "line": 30,
-          "position": 671
+          "position": 902
         },
         "name": ".github/workflows/lint.yml",
         "start": 22,
         "startLoc": {
           "column": 6,
           "line": 22,
-          "position": 404
+          "position": 541
         }
       },
       "format": "yaml",
-      "fragment": "      - uses: pnpm/action-setup@v6\n        with:\n          package_json_file: frontend/package.json\n      - uses: actions/setup-node@v7\n        with:\n          node-version: 26\n          cache: pnpm\n          cache-dependency-path: frontend/pnpm-lock.yaml\n      - run: pnpm --dir frontend install --frozen-lockfile",
+      "fragment": "      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1\n        with:\n          package_json_file: frontend/package.json\n      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: 26\n          cache: pnpm\n          cache-dependency-path: frontend/pnpm-lock.yaml\n      - run: pnpm --dir frontend install --frozen-lockfile",
       "isNew": false,
       "kind": "exact",
       "lines": 9,
@@ -26,17 +26,17 @@
         "endLoc": {
           "column": 17,
           "line": 59,
-          "position": 1862
+          "position": 2165
         },
         "name": ".github/workflows/test.yml",
         "start": 51,
         "startLoc": {
           "column": 6,
           "line": 51,
-          "position": 1595
+          "position": 1804
         }
       },
-      "tokens": 56
+      "tokens": 60
     },
     {
       "firstFile": {
@@ -136,36 +136,36 @@
       "kind": "exact",
       "lines": 8,
       "secondFile": {
-        "end": 134,
+        "end": 138,
         "endLoc": {
           "column": 3,
-          "line": 134,
-          "position": 5118
+          "line": 138,
+          "position": 5402
         },
         "name": "frontend/src/pages/channel/words-section.tsx",
-        "start": 127,
+        "start": 131,
         "startLoc": {
           "column": 53,
-          "line": 127,
-          "position": 4886
+          "line": 131,
+          "position": 5170
         }
       },
       "tokens": 63
     },
     {
       "firstFile": {
-        "end": 25,
+        "end": 38,
         "endLoc": {
           "column": 35,
-          "line": 25,
-          "position": 1201
+          "line": 38,
+          "position": 1743
         },
         "name": "frontend/src/components/channel-jobs.tsx",
-        "start": 20,
+        "start": 33,
         "startLoc": {
           "column": 73,
-          "line": 20,
-          "position": 991
+          "line": 33,
+          "position": 1533
         }
       },
       "format": "tsx",
@@ -174,36 +174,36 @@
       "kind": "exact",
       "lines": 6,
       "secondFile": {
-        "end": 56,
+        "end": 98,
         "endLoc": {
           "column": 35,
-          "line": 56,
-          "position": 2423
+          "line": 98,
+          "position": 3473
         },
         "name": "frontend/src/pages/downloads.tsx",
-        "start": 51,
+        "start": 93,
         "startLoc": {
           "column": 50,
-          "line": 51,
-          "position": 2213
+          "line": 93,
+          "position": 3263
         }
       },
       "tokens": 57
     },
     {
       "firstFile": {
-        "end": 39,
+        "end": 52,
         "endLoc": {
           "column": 24,
-          "line": 39,
-          "position": 1593
+          "line": 52,
+          "position": 2135
         },
         "name": "frontend/src/components/channel-jobs.tsx",
-        "start": 29,
+        "start": 42,
         "startLoc": {
           "column": 29,
-          "line": 29,
-          "position": 1323
+          "line": 42,
+          "position": 1865
         }
       },
       "format": "tsx",
@@ -212,36 +212,112 @@
       "kind": "exact",
       "lines": 11,
       "secondFile": {
-        "end": 69,
+        "end": 111,
         "endLoc": {
           "column": 24,
-          "line": 69,
-          "position": 2780
+          "line": 111,
+          "position": 3830
         },
         "name": "frontend/src/pages/downloads.tsx",
-        "start": 59,
+        "start": 101,
         "startLoc": {
           "column": 28,
-          "line": 59,
-          "position": 2510
+          "line": 101,
+          "position": 3560
         }
       },
       "tokens": 51
     },
     {
       "firstFile": {
-        "end": 63,
+        "end": 78,
+        "endLoc": {
+          "column": 48,
+          "line": 78,
+          "position": 3046
+        },
+        "name": "frontend/src/components/channel-jobs.tsx",
+        "start": 70,
+        "startLoc": {
+          "column": 16,
+          "line": 70,
+          "position": 2683
+        }
+      },
+      "format": "tsx",
+      "fragment": "      <JobGroup title=\"Downloading now\">\n        <QueryState query={running}>\n          {(jobs) =>\n            jobs.length === 0 ? (\n              <p className=\"p-3 text-sm text-muted-foreground\">Nothing is downloading.</p>\n            ) : (\n              <ul className=\"flex flex-col divide-y\">\n                {jobs.map((j) => (\n                  <RunningJob key={j.id} job={j} />",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 9,
+      "secondFile": {
+        "end": 146,
+        "endLoc": {
+          "column": 48,
+          "line": 146,
+          "position": 5084
+        },
+        "name": "frontend/src/pages/downloads.tsx",
+        "start": 138,
+        "startLoc": {
+          "column": 19,
+          "line": 138,
+          "position": 4721
+        }
+      },
+      "tokens": 71
+    },
+    {
+      "firstFile": {
+        "end": 92,
+        "endLoc": {
+          "column": 57,
+          "line": 92,
+          "position": 3533
+        },
+        "name": "frontend/src/components/channel-jobs.tsx",
+        "start": 85,
+        "startLoc": {
+          "column": 16,
+          "line": 85,
+          "position": 3172
+        }
+      },
+      "format": "tsx",
+      "fragment": "      <JobGroup title={`Queued${queuedShown ? ` (${formatCount(queuedShown.total)})` : \"\"}, next first`}>\n        <QueryState query={queued}>\n          {(page) => (\n            <>\n              {page.total === 0 ? (\n                <p className=\"p-3 text-sm text-muted-foreground\">Nothing waits.</p>\n              ) : (\n                <JobList label=\"Queued\" jobs={page.items} />",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 8,
+      "secondFile": {
+        "end": 162,
+        "endLoc": {
+          "column": 57,
+          "line": 162,
+          "position": 5604
+        },
+        "name": "frontend/src/pages/downloads.tsx",
+        "start": 154,
+        "startLoc": {
+          "column": 8,
+          "line": 154,
+          "position": 5236
+        }
+      },
+      "tokens": 72
+    },
+    {
+      "firstFile": {
+        "end": 64,
         "endLoc": {
           "column": 16,
-          "line": 63,
-          "position": 2133
+          "line": 64,
+          "position": 2205
         },
         "name": "frontend/src/components/downloads-card.tsx",
-        "start": 58,
+        "start": 59,
         "startLoc": {
           "column": 15,
-          "line": 58,
-          "position": 1915
+          "line": 59,
+          "position": 1987
         }
       },
       "format": "tsx",
@@ -250,59 +326,97 @@
       "kind": "exact",
       "lines": 6,
       "secondFile": {
-        "end": 54,
+        "end": 96,
         "endLoc": {
           "column": 16,
-          "line": 54,
-          "position": 2329
+          "line": 96,
+          "position": 3379
         },
         "name": "frontend/src/pages/downloads.tsx",
-        "start": 49,
+        "start": 91,
         "startLoc": {
           "column": 16,
-          "line": 49,
-          "position": 2111
+          "line": 91,
+          "position": 3161
         }
       },
       "tokens": 60
     },
     {
       "firstFile": {
-        "end": 83,
+        "end": 412,
         "endLoc": {
-          "column": 8,
-          "line": 83,
-          "position": 3124
+          "column": 28,
+          "line": 412,
+          "position": 13177
         },
-        "name": "frontend/src/components/job-row.tsx",
-        "start": 70,
+        "name": "frontend/src/components/jobs-table.tsx",
+        "start": 400,
         "startLoc": {
-          "column": 74,
-          "line": 70,
-          "position": 2656
+          "column": 21,
+          "line": 400,
+          "position": 12840
         }
       },
       "format": "tsx",
-      "fragment": "      <div className=\"flex flex-wrap items-baseline justify-between gap-2\">\n        {job.video_id ? (\n          <Link\n            className=\"min-w-0 truncate font-medium hover:underline\"\n            title={job.title ?? job.video_id}\n            to={`/videos/${encodeURIComponent(job.video_id)}`}\n          >\n            {job.title ?? job.video_id}\n          </Link>\n        ) : (\n          <span className=\"font-medium\">Job {job.id}</span>\n        )}\n        {job.video_id && <VideoYouTubeLink id={job.video_id} title={job.title} />}\n        {job.kind === \"replace\" && <ReplaceLabel job={job} />}",
+      "fragment": "          </TableHead>\n        </TableRow>\n      </TableHeader>\n      <TableBody>\n        {jobs.length === 0 && (\n          <TableRow>\n            <TableCell colSpan={columns} className=\"text-center text-muted-foreground\">\n              {empty}\n            </TableCell>\n          </TableRow>\n        )}\n        {jobs.map((j) => {\n          const expandable = hasDetails(j)",
       "isNew": false,
       "kind": "exact",
-      "lines": 14,
+      "lines": 13,
       "secondFile": {
-        "end": 74,
+        "end": 479,
         "endLoc": {
-          "column": 8,
-          "line": 74,
-          "position": 3283
+          "column": 28,
+          "line": 479,
+          "position": 15964
         },
-        "name": "frontend/src/components/recorders.tsx",
-        "start": 61,
+        "name": "frontend/src/pages/encode.tsx",
+        "start": 465,
         "startLoc": {
-          "column": 58,
-          "line": 61,
-          "position": 2815
+          "column": 39,
+          "line": 465,
+          "position": 15504
         }
       },
-      "tokens": 99
+      "tokens": 69
+    },
+    {
+      "firstFile": {
+        "end": 475,
+        "endLoc": {
+          "column": 57,
+          "line": 475,
+          "position": 15955
+        },
+        "name": "frontend/src/components/jobs-table.tsx",
+        "start": 464,
+        "startLoc": {
+          "column": 46,
+          "line": 464,
+          "position": 15523
+        }
+      },
+      "format": "tsx",
+      "fragment": "                        label={detailsLabel(j)}\n                        open={expanded}\n                        controls={detailsId}\n                        onToggle={() => onToggle(j.id)}\n                      />\n                    )}\n                  </div>\n                </TableCell>\n              </TableRow>\n              {expanded && (\n                <TableRow id={detailsId} className=\"hover:bg-transparent\">\n                  <TableCell colSpan={columns} className=\"whitespace-normal\">",
+      "isNew": false,
+      "kind": "exact",
+      "lines": 12,
+      "secondFile": {
+        "end": 533,
+        "endLoc": {
+          "column": 57,
+          "line": 533,
+          "position": 18218
+        },
+        "name": "frontend/src/pages/encode.tsx",
+        "start": 522,
+        "startLoc": {
+          "column": 62,
+          "line": 522,
+          "position": 17786
+        }
+      },
+      "tokens": 69
     },
     {
       "firstFile": {
@@ -310,18 +424,18 @@
         "endLoc": {
           "column": 6,
           "line": 75,
-          "position": 2810
+          "position": 2808
         },
         "name": "frontend/src/index.css",
         "start": 69,
         "startLoc": {
           "column": 24,
           "line": 69,
-          "position": 2634
+          "position": 2632
         }
       },
       "format": "css",
-      "fragment": "    --ring: oklch(0.708 0 0);\n    --chart-1: oklch(0.87 0 0);\n    --chart-2: oklch(0.556 0 0);\n    --chart-3: oklch(0.439 0 0);\n    --chart-4: oklch(0.371 0 0);\n    --chart-5: oklch(0.269 0 0);\n    --radius: 0.625rem;",
+      "fragment": "    --ring: oklch(0.269 0 0);\n    --chart-1: oklch(0.87 0 0);\n    --chart-2: oklch(0.556 0 0);\n    --chart-3: oklch(0.439 0 0);\n    --chart-4: oklch(0.371 0 0);\n    --chart-5: oklch(0.269 0 0);\n    --radius: 0.625rem;",
       "isNew": false,
       "kind": "exact",
       "lines": 7,
@@ -330,121 +444,45 @@
         "endLoc": {
           "column": 6,
           "line": 110,
-          "position": 4016
+          "position": 4014
         },
         "name": "frontend/src/index.css",
         "start": 104,
         "startLoc": {
           "column": 24,
           "line": 104,
-          "position": 3840
+          "position": 3838
         }
       },
       "tokens": 71
-    },
-    {
-      "firstFile": {
-        "end": 261,
-        "endLoc": {
-          "column": 8,
-          "line": 261,
-          "position": 9451
-        },
-        "name": "frontend/src/pages/settings.tsx",
-        "start": 249,
-        "startLoc": {
-          "column": 58,
-          "line": 249,
-          "position": 9126
-        }
-      },
-      "format": "tsx",
-      "fragment": "      {invalid && <ErrorBox error={new Error(invalid)} />}\n      {save.isError && <ErrorBox error={save.error} />}\n      <div className=\"flex items-center gap-2\">\n        <Button type=\"submit\" disabled={save.isPending}>\n          Save\n        </Button>\n        {save.isSuccess && <span className=\"text-xs text-muted-foreground\">Saved.</span>}\n      </div>\n    </form>\n  )\n}\n\nfunction GlobalWordsForm({ initial }: { initial: TitleWords }) {",
-      "isNew": false,
-      "kind": "exact",
-      "lines": 13,
-      "secondFile": {
-        "end": 307,
-        "endLoc": {
-          "column": 8,
-          "line": 307,
-          "position": 10949
-        },
-        "name": "frontend/src/pages/settings.tsx",
-        "start": 295,
-        "startLoc": {
-          "column": 8,
-          "line": 295,
-          "position": 10624
-        }
-      },
-      "tokens": 75
-    },
-    {
-      "firstFile": {
-        "end": 190,
-        "endLoc": {
-          "column": 21,
-          "line": 190,
-          "position": 5891
-        },
-        "name": "frontend/src/pages/videos.tsx",
-        "start": 183,
-        "startLoc": {
-          "column": 23,
-          "line": 183,
-          "position": 5689
-        }
-      },
-      "format": "tsx",
-      "fragment": "          {VIDEO_CODECS.map(([value, label]) => (\n            <SelectItem key={value} value={value}>\n              {label}\n            </SelectItem>\n          ))}\n        </SelectContent>\n      </Select>\n      <Select value={height ?? ALL} onValueChange={(v) => update({ height: v })}>",
-      "isNew": false,
-      "kind": "exact",
-      "lines": 8,
-      "secondFile": {
-        "end": 203,
-        "endLoc": {
-          "column": 21,
-          "line": 203,
-          "position": 6385
-        },
-        "name": "frontend/src/pages/videos.tsx",
-        "start": 196,
-        "startLoc": {
-          "column": 18,
-          "line": 196,
-          "position": 6183
-        }
-      },
-      "tokens": 53
     }
   ],
   "statistics": {
-    "detectionDate": "2026-12-21T00:28:14.497Z",
+    "detectionDate": "2026-12-28T01:18:25.468Z",
     "formats": {
       "bash": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 101,
+        "lines": 166,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 5,
-        "tokens": 832
+        "tokens": 1245
       },
       "css": {
         "clones": 1,
         "duplicatedLines": 7,
         "duplicatedTokens": 71,
-        "lines": 130,
+        "lines": 137,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 5.384615384615385,
-        "percentageTokens": 4.742818971275885,
+        "percentage": 5.109489051094891,
+        "percentageTokens": 4.625407166123779,
         "sources": 1,
-        "tokens": 1497
+        "tokens": 1535
       },
       "docker": {
         "clones": 0,
@@ -462,13 +500,13 @@
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 196,
+        "lines": 270,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
-        "sources": 1,
-        "tokens": 1774
+        "sources": 2,
+        "tokens": 4784
       },
       "json": {
         "clones": 0,
@@ -498,25 +536,25 @@
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 43,
+        "lines": 45,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 252
+        "tokens": 267
       },
       "markdown": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 670,
+        "lines": 1042,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
-        "sources": 22,
-        "tokens": 11347
+        "sources": 26,
+        "tokens": 18036
       },
       "markup": {
         "clones": 0,
@@ -534,13 +572,13 @@
         "clones": 1,
         "duplicatedLines": 14,
         "duplicatedTokens": 50,
-        "lines": 13661,
+        "lines": 14296,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 0.10248151672644756,
-        "percentageTokens": 0.058660659815101594,
-        "sources": 66,
-        "tokens": 85236
+        "percentage": 0.097929490766648,
+        "percentageTokens": 0.05580108030891478,
+        "sources": 67,
+        "tokens": 89604
       },
       "smarty": {
         "clones": 0,
@@ -552,7 +590,7 @@
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 2221
+        "tokens": 2235
       },
       "text": {
         "clones": 0,
@@ -564,68 +602,68 @@
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 1,
-        "tokens": 75
+        "tokens": 79
       },
       "toml": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 74,
+        "lines": 75,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
         "sources": 2,
-        "tokens": 245
+        "tokens": 247
       },
       "tsx": {
-        "clones": 7,
-        "duplicatedLines": 66,
-        "duplicatedTokens": 458,
-        "lines": 7577,
+        "clones": 8,
+        "duplicatedLines": 73,
+        "duplicatedTokens": 512,
+        "lines": 8929,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 0.8710571466279531,
-        "percentageTokens": 0.9764417439505383,
-        "sources": 48,
-        "tokens": 46905
+        "percentage": 0.8175607570836599,
+        "percentageTokens": 0.9423197261383296,
+        "sources": 55,
+        "tokens": 54334
       },
       "typescript": {
         "clones": 0,
         "duplicatedLines": 0,
         "duplicatedTokens": 0,
-        "lines": 766,
+        "lines": 1248,
         "newClones": 0,
         "newDuplicatedLines": 0,
         "percentage": 0.0,
         "percentageTokens": 0.0,
-        "sources": 18,
-        "tokens": 5380
+        "sources": 31,
+        "tokens": 8612
       },
       "yaml": {
         "clones": 2,
         "duplicatedLines": 33,
-        "duplicatedTokens": 187,
-        "lines": 988,
+        "duplicatedTokens": 191,
+        "lines": 1070,
         "newClones": 0,
         "newDuplicatedLines": 0,
-        "percentage": 3.340080971659919,
-        "percentageTokens": 3.672427336999214,
-        "sources": 13,
-        "tokens": 5092
+        "percentage": 3.08411214953271,
+        "percentageTokens": 3.4917733089579523,
+        "sources": 14,
+        "tokens": 5470
       }
     },
     "total": {
-      "clones": 11,
-      "duplicatedLines": 120,
-      "duplicatedTokens": 766,
-      "lines": 24608,
+      "clones": 12,
+      "duplicatedLines": 127,
+      "duplicatedTokens": 824,
+      "lines": 27680,
       "newClones": 0,
       "newDuplicatedLines": 0,
-      "percentage": 0.4876462938881665,
-      "percentageTokens": 0.4732104798206001,
-      "sources": 186,
-      "tokens": 161873
+      "percentage": 0.45881502890173415,
+      "percentageTokens": 0.43954871576027527,
+      "sources": 213,
+      "tokens": 187465
     }
   }
 }
