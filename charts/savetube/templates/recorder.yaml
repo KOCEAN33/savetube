@@ -1,6 +1,7 @@
 # Never runs on its own schedule. The scheduler copies jobTemplate into one Job
 # per live, `kubectl create job --from=cronjob/...` style (`savetube.k8s.recorder_job`),
-# so the image and pod spec here follow every upgrade.
+# so the image and pod spec here follow every upgrade. Argo CD skips its health, or
+# the suspended template would show the whole Application as Suspended.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -11,6 +12,8 @@ metadata:
     {{- with .Values.workloadLabels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  annotations:
+    argocd.argoproj.io/ignore-healthcheck: "true"
 spec:
   schedule: "0 0 31 2 *"
   suspend: true
