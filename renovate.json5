@@ -37,5 +37,18 @@
       automerge: true,
       automergeType: "branch",
     },
+    {
+      // A Python minor release can lack wheels for a locked package, and the slim image has no
+      // compiler. Its own PR keeps that failure from blocking the non-major group.
+      matchDepNames: ["python"],
+      groupName: "python",
+      automerge: false,
+    },
+    {
+      // requires-python is the oldest supported version, not a dependency to keep up to date.
+      matchManagers: ["pep621"],
+      matchDepNames: ["python"],
+      enabled: false,
+    },
   ],
 }
