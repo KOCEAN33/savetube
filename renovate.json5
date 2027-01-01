@@ -9,6 +9,13 @@
   separateMajorMinor: true,
   separateMultipleMajor: true,
   packageRules: [
+    {
+      // A ">=" range already allows every new version, so the default strategy finds no update
+      // and uv.lock goes stale. uv_build has an upper bound, which bump would narrow to one patch.
+      matchManagers: ["pep621"],
+      matchPackageNames: ["!uv-build"],
+      rangeStrategy: "bump",
+    },
     { matchUpdateTypes: ["major"], addLabels: ["major"] },
     {
       matchUpdateTypes: ["minor", "patch", "digest", "pin"],
