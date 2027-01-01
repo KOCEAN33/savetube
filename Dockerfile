@@ -14,7 +14,7 @@ FROM denoland/deno:bin-2.9.5 AS deno
 # The venv's python links to /usr/local/bin/python3, so this stage and the
 # final stage use the same base image and the same /app path.
 FROM python:3.14-slim-trixie AS backend
-COPY --from=ghcr.io/astral-sh/uv:0.13.2 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY backend/pyproject.toml backend/uv.lock ./
