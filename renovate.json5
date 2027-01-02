@@ -53,6 +53,12 @@
       automerge: false,
     },
     {
+      // An upgrade can add SQL migrations, which need an alembic revision (docs/traps.md).
+      matchPackageNames: ["procrastinate"],
+      groupName: "procrastinate",
+      automerge: false,
+    },
+    {
       // requires-python is the oldest supported version, not a dependency to keep up to date.
       matchManagers: ["pep621"],
       matchDepNames: ["python"],
