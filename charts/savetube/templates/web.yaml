@@ -63,6 +63,8 @@ spec:
         app.kubernetes.io/component: web
     spec:
       serviceAccountName: {{ $name }}
+      # The preStop sleep runs on this clock too, which leaves 30 seconds after SIGTERM.
+      terminationGracePeriodSeconds: 35
       {{- include "savetube.podCommon" . | nindent 6 }}
       containers:
         - name: web
@@ -114,10 +116,29 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.session.existingSecret }}
                   key: {{ .Values.session.key }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 150
           readinessProbe:
             httpGet:
               path: /healthz
               port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Keeps serving until the Gateway has dropped this pod's endpoint.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           securityContext:
             {{- include "savetube.containerSecurityContext" . | nindent 12 }}
           volumeMounts:

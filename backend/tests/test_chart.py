@@ -210,6 +210,34 @@ def test_worker_and_scheduler_carry_a_liveness_probe_on_the_health_port():
         assert probe["initialDelaySeconds"] <= 15, role
 
 
+def test_web_probes_reach_healthz_on_the_serving_port():
+    (web,) = pod_spec(one(render(), "Deployment", "savetube-web"))["containers"]
+    healthz = {"path": "/healthz", "port": "http"}
+    assert web["readinessProbe"]["httpGet"] == healthz
+    # Five minutes to start, then a minute of failures before a restart.
+    assert web["startupProbe"] == {
+        "httpGet": healthz,
+        "periodSeconds": 2,
+        "timeoutSeconds": 2,
+        "failureThreshold": 150,
+    }
+    assert web["livenessProbe"] == {
+        "httpGet": healthz,
+        "periodSeconds": 10,
+        "timeoutSeconds": 5,
+        "failureThreshold": 6,
+    }
+
+
+def test_shutdown_deadlines():
+    w = workloads(render())
+    web = pod_spec(w["web"])
+    assert web["containers"][0]["lifecycle"] == {"preStop": {"sleep": {"seconds": 5}}}
+    # The deadline counts from the preStop hook, so 30 seconds are left after its 5.
+    assert web["terminationGracePeriodSeconds"] == 35
+    assert pod_spec(w["scheduler"])["terminationGracePeriodSeconds"] == 30
+
+
 # Contract with Settings: every variable the chart sets is one the code reads,
 # and the scheduler looks for the CronJob the chart actually renders.
 def test_chart_env_names_are_settings_fields():
