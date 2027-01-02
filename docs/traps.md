@@ -4,7 +4,7 @@ Failures paid for once that the code does not show.
 
 ## Permission classifier
 
-- `.claude/settings.local.json` allows `gh pr merge`, `git rebase`, `git merge`, `git pull`, `git push origin main`, and `gh workflow run`. Without these entries the auto mode classifier blocks them as "Merge Without Review".
+- `.claude/settings.local.json` needs entries for `gh pr merge`, `git rebase`, `git merge`, `git pull`, `git push origin`, and `gh workflow run`. Without these entries the auto mode classifier blocks them as "Merge Without Review".
 - The classifier denies the elevated production `psql` read until the user approves elevation in the session. See `docs/guides/testing.md` for the command.
 - Copying an archive file out of the worker pod with `kubectl exec ... cat` is denied as "Production Reads". Download the same video with the local `savetube:after` image instead.
 - A kubectl loop that watches a deploy is denied as "Production Deploy", and an Argo CD refresh annotation is denied too. Neither is needed: Argo CD deploys a release through webhooks, and the user does not want a deploy polled.

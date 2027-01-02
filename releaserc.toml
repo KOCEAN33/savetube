@@ -1,17 +1,17 @@
-# python-semantic-release: the next version comes from Conventional Commits since the last
-# v* tag. feat bumps minor, every other type bumps patch, so every release image.yml runs
-# gets a version. Tags are the only version source. No file is rewritten and no commit
-# lands on main.
+# python-semantic-release: the next version comes from the Conventional Commits since the last v* tag.
+# Every type raises patch, and a breaking change raises minor. Tags are the only version source: no
+# file is rewritten, and the release run commits to neither main nor develop.
 [semantic_release]
 tag_format = "v{version}"
 commit_parser = "conventional"
+commit_message = "chore(release): {version}"
 allow_zero_version = true
-# While at 0.x, a breaking change bumps minor. 1.0.0 is a deliberate step.
+# Holds 0.x below 1.0.0. The major input of .github/workflows/image.yml is the one way past it.
 major_on_zero = false
 
 [semantic_release.commit_parser_options]
-minor_tags = ["feat"]
-patch_tags = ["fix", "perf", "refactor", "build", "ci", "docs", "chore", "style", "test", "revert"]
+minor_tags = []
+patch_tags = ["feat", "fix", "perf", "build", "chore", "ci", "docs", "style", "refactor", "test"]
 
 [semantic_release.branches.main]
 match = "main"

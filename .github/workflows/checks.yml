@@ -1,0 +1,95 @@
+name: checks
+
+# Every push to develop or a Renovate branch. image.yml releases a commit only when this workflow
+# passed for it on develop, and Renovate lands an automerged update only after it passes.
+on:
+  push:
+    branches: [develop, "renovate/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The DB-gated tests run against a throwaway Postgres of production's major version.
+  # conftest fails the run when CI is set and SAVETUBE_TEST_DATABASE_URL is not.
+  # The job runs on the production image's base, so the ffmpeg tests use production's
+  # ffmpeg: Ubuntu's fails the Opus fixtures.
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+    services:
+      postgres:
+        image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      SAVETUBE_TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends ffmpeg git make
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # setup-uv publishes no major tag.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # test_chart.py renders the chart with helm.
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: make lint
+      - run: uv run --project backend pytest -q -n auto --dist worksteal backend/tests
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm --dir frontend install --frozen-lockfile
+
+      # semantic-release reads the version bump from the commit headers. Every commit main lacks is
+      # checked, so a bad header fails each later push too.
+      - name: Commit headers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          BASE=$(git merge-base "$BASE" "$HEAD_SHA")
+          # commitlint refuses an empty range, such as develop just created from main.
+          [ "$BASE" = "$(git rev-parse "$HEAD_SHA")" ] || pnpm --dir frontend exec commitlint --from "$BASE" --to "$HEAD_SHA"
+
+      - run: pnpm --dir frontend run lint
+      - run: pnpm --dir frontend run build
+      - run: make api-types-check
+
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make lint-comments AST_GREP="pipx run --spec ast-grep-cli==0.51.3 ast-grep"
+      - name: Dockerfile
+        run: |
+          if grep -E '^FROM ' Dockerfile | grep -v '@sha256:'; then
+            echo "::error::a base image has no digest"
+            exit 1
+          fi
+          docker run --rm -i hadolint/hadolint:v2.20.0@sha256:7e7f666cce0dbb21a0e4b0fea3de46ad2bb721202c45ec6653412292fce94d42 < Dockerfile
+          docker build --check .

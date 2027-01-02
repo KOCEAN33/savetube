@@ -1,6 +1,6 @@
 # 6. Release by a manual workflow that tags, builds, and deploys the chart and the image together
 
-Status: accepted. Decided by the owner before this record; the pointer to that decision was not kept.
+Status: superseded by ADR 9. Decided by the owner before this record; the pointer to that decision was not kept.
 
 ## Context
 

@@ -1,65 +1,115 @@
 name: image
 
-# A release runs only when dispatched on main (gh workflow run image.yml --ref main): semantic-release
-# tags the next version from the commit messages (releaserc.toml), the image carries it, and the
-# deploy job ships it. A push to main runs only the lint and test workflows.
+# A push to main is a release: main moves only by a fast-forward to a develop commit whose checks
+# passed. A run by hand releases the head of main again, for a release that did not start. A run whose
+# commits raise no version builds and deploys nothing, and passes.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      major:
+        description: Raise the major version. Only on the owner's order.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+env:
+  IMAGE: ghcr.io/kocean33/savetube
+
 # Two releases at once would compute the same next version.
 concurrency:
-  group: image-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  # semantic-release tags only from main, so a run on another ref would deploy an untagged image.
-  main-only:
+  develop-checks:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    steps:
-      - if: github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::image releases from refs/heads/main only, not ${GITHUB_REF}"
-          exit 1
-
-  # The same jobs that gate main, run again on the commit being released.
-  test:
-    needs: main-only
-    uses: ./.github/workflows/test.yml
-
-  # GitHub-hosted: the lab runs no self-hosted runner. The cluster pulls the
-  # image through Harbor's ghcr.io pull-through cache.
-  build:
-    needs: test
-    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write
-      packages: write
+      actions: read
+    steps:
+      - name: The commit passed its checks on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          got=$(gh run list -R "$GITHUB_REPOSITORY" -w checks.yml -b develop -e push -c "$GITHUB_SHA" \
+            --json conclusion -q '.[0].conclusion // ""')
+          if [ "$got" != success ]; then
+            echo "::error::checks.yml has no passing run on develop for $GITHUB_SHA (got '${got:-no run}')"
+            exit 1
+          fi
+
+  version:
+    needs: develop-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
-      # The version when this run released one, the full commit sha otherwise.
-      tag: ${{ steps.release.outputs.released == 'true' && steps.release.outputs.version || github.sha }}
-      # The git ref of the chart that matches the image: the release tag, or the commit.
-      revision: ${{ steps.release.outputs.released == 'true' && steps.release.outputs.tag || github.sha }}
+      released: ${{ steps.planned.outputs.released }}
+      version: ${{ steps.planned.outputs.version }}
+      force: ${{ steps.level.outputs.force }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      # Tags and creates the GitHub Release only. A tag pushed with GITHUB_TOKEN
-      # starts no workflow, so this job builds the image itself.
-      - id: release
-        if: github.ref == 'refs/heads/main'
+      # Computes the next version and changes nothing.
+      - id: next
         uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           config_file: releaserc.toml
+          no_operation_mode: true
           commit: false
-          tag: true
-          push: true
-          vcs_release: true
-          changelog: false
+
+      # releaserc.toml turns a breaking change into a minor only below 1.0.0. From 1.0.0 on the tool
+      # raises the major for one, so the runs below are told to raise the minor instead.
+      - id: level
+        name: Only the major input raises the major
+        env:
+          MAJOR: ${{ inputs.major }}
+          RELEASED: ${{ steps.next.outputs.released }}
+          NEXT: ${{ steps.next.outputs.version }}
+          PREVIOUS: ${{ steps.next.outputs.previous_version }}
+        run: |
+          force=
+          if [ "$MAJOR" = true ]; then
+            force=major
+          elif [ "$RELEASED" = true ] && [ -n "$PREVIOUS" ] && [ "${NEXT%%.*}" != "${PREVIOUS%%.*}" ]; then
+            force=minor
+          fi
+          echo "force=$force" >> "$GITHUB_OUTPUT"
+
+      # The version the release job tags, known before its build. Changes nothing either.
+      - id: planned
+        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          config_file: releaserc.toml
+          force: ${{ steps.level.outputs.force }}
+          no_operation_mode: true
+          commit: false
+
+  # The tag comes last, so a version that is tagged has a scanned image in the registry.
+  release:
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -72,30 +122,53 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/kocean33/savetube
+          context: git
+          images: ${{ env.IMAGE }}
           flavor: latest=false
-          tags: |
-            type=sha,format=long,prefix=
-            type=semver,pattern={{version}},value=${{ steps.release.outputs.tag }},enable=${{ steps.release.outputs.released == 'true' }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.tag }},enable=${{ steps.release.outputs.released == 'true' }}
+          tags: type=semver,pattern={{version}},value=${{ needs.version.outputs.version }}
+
+      # Loaded without attestations, which the runner's image store cannot hold. The push below builds
+      # from this job's layers.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          provenance: false
+          sbom: false
+          tags: app:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: No vulnerability of a gated level has a fix
+        run: scripts/scan-image.sh app:scan
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
+          sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+
+      - uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          config_file: releaserc.toml
+          force: ${{ needs.version.outputs.force }}
+          commit: false
+          tag: true
+          push: true
+          vcs_release: true
+          changelog: false
 
   # Points homelab-workloads' prod at the image just pushed and at the chart from the
-  # same commit, in one commit, so Argo CD never pairs a chart with an image from
+  # same release, in one commit, so Argo CD never pairs a chart with an image from
   # another release. Argo CD rolls it out.
   # Pushes as the kocean33-homelab-ci GitHub App, whose token is scoped here to homelab-workloads.
   deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: [version, release]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency: deploy-prod
     steps:
       - id: app
@@ -104,6 +177,7 @@ jobs:
           client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
           private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
           repositories: homelab-workloads
+          permission-contents: write
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,20 +188,19 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           BOT: ${{ steps.app.outputs.app-slug }}[bot]
-          TAG: ${{ needs.build.outputs.tag }}
-          REVISION: ${{ needs.build.outputs.revision }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           values=savetube/envs/prod.yaml
-          sed -i -E "s/^(  tag: ).*/\1${TAG}/" "$values"
-          grep -q "^  tag: ${TAG}$" "$values"
+          sed -i -E "s/^(  tag: ).*/\1${VERSION}/" "$values"
+          grep -q "^  tag: ${VERSION}$" "$values"
           # chartRevision is the line after `- env: prod` in the list generator.
           appset=savetube/appset.yaml
-          sed -i -E "/^ *- env: prod$/{n;s/^( *chartRevision: ).*/\1${REVISION}/}" "$appset"
-          grep -A1 -E "^ *- env: prod$" "$appset" | grep -qE "^ *chartRevision: ${REVISION}$"
+          sed -i -E "/^ *- env: prod$/{n;s/^( *chartRevision: ).*/\1v${VERSION}/}" "$appset"
+          grep -qE "^ *chartRevision: v${VERSION}$" <<< "$(grep -A1 -E "^ *- env: prod$" "$appset")"
           git diff --quiet && exit 0
           git config user.name "$BOT"
           git config user.email "$(gh api "/users/${BOT}" --jq .id)+${BOT}@users.noreply.github.com"
-          git commit -am "chore(savetube): deploy ${TAG::12}"
+          git commit -am "chore(savetube): deploy ${VERSION}"
           # Another repo's deploy can push between our checkout and push. Rebase and retry.
           for i in 1 2 3 4 5; do
             git push && exit 0
