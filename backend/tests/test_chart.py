@@ -1,5 +1,6 @@
 """The Helm chart, tested at its rendered output and at its contract with the code."""
 
+import copy
 import shutil
 import subprocess
 from pathlib import Path
@@ -369,7 +370,7 @@ def test_httproute_writes_gateway_defaults_out():
         "httpRoute": {
             "enabled": True,
             "hostnames": ["savetube.lab.hiriri.com"],
-            "parentRefs": [{"name": "homelab", "namespace": "gateway"}],
+            "parentRefs": [{"name": "homelab", "namespace": "gateway", "sectionName": "https"}],
         },
     }
     route = one(render(values), "HTTPRoute", "savetube")
@@ -381,6 +382,7 @@ def test_httproute_writes_gateway_defaults_out():
                 "kind": "Gateway",
                 "name": "homelab",
                 "namespace": "gateway",
+                "sectionName": "https",
             }
         ],
         "hostnames": ["savetube.lab.hiriri.com"],
@@ -659,3 +661,63 @@ def test_recorder_logs_its_peak_memory_and_keeps_the_exit_status(tmp_path):
     lines = out.stdout.splitlines()
     assert lines[0] == "savetube record --job-id=42"
     assert lines[-1].startswith("memory.peak=")
+
+
+# Kubernetes owns the shape of these, or the user picks the keys.
+FREE_FORM = {("podSecurityContext",), ("workloadLabels",)}
+
+
+def value_objects(values: dict, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+    """The path of every object in the chart's values that has a fixed set of keys."""
+    nested = [
+        found
+        for key, value in values.items()
+        if isinstance(value, dict) and (*path, key) not in FREE_FORM
+        for found in value_objects(value, (*path, key))
+    ]
+    return [path, *nested]
+
+
+DEFAULTS = yaml.safe_load((CHART / "values.yaml").read_text())
+
+
+@pytest.mark.parametrize("path", value_objects(DEFAULTS), ids=lambda p: ".".join(p) or "root")
+def test_a_misspelled_value_fails_the_render(path):
+    values = copy.deepcopy(VALUES)
+    target = values
+    for key in path:
+        target = target.setdefault(key, {})
+    target["mispelled"] = "x"
+    out = helm_template(values)
+    assert out.returncode != 0
+    assert "mispelled" in out.stderr
+
+
+# Without a sectionName the route also answers on the Gateway's clear-text listener.
+@pytest.mark.parametrize("field", ["namespace", "sectionName"])
+def test_an_incomplete_gateway_reference_fails_the_render(field):
+    ref = {"name": "homelab", "namespace": "gateway", "sectionName": "https"}
+    del ref[field]
+    out = helm_template(VALUES | {"httpRoute": {"enabled": True, "parentRefs": [ref]}})
+    assert out.returncode != 0
+    assert field in out.stderr
+
+
+def test_resources_and_workload_labels_reach_their_objects():
+    resources = {
+        "requests": {"cpu": "100m", "memory": "768Mi"},
+        "limits": {"memory": "2176Mi"},
+    }
+    roles = ("web", "worker", "scheduler", "recorder")
+    values = {
+        **VALUES,
+        **{role: {"resources": resources} for role in (*roles, "potProvider")},
+        "workloadLabels": {"hiriri.com/stoppable": "true"},
+    }
+    for role, obj in workloads(render(values)).items():
+        assert obj["metadata"]["labels"]["hiriri.com/stoppable"] == "true", role
+        spec = pod_spec(obj)
+        containers = {c["name"]: c for c in spec["containers"] + spec.get("initContainers", [])}
+        assert containers[role]["resources"] == resources, role
+        if role != "web":
+            assert containers["pot-provider"]["resources"] == resources, role
