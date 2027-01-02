@@ -12,7 +12,7 @@ RUN pnpm build
 # yt-dlp needs a JS runtime since 2025.11.12, Deno 2.3.0 or later.
 FROM denoland/deno:bin-2.9.5@sha256:0d1262facd139e815217c001945eb822c7a78584cf660142c34a6b53effec1aa AS deno
 
-FROM ghcr.io/astral-sh/uv:0.13.2@sha256:b9fddcde095a7aeafd499024adb8927df6619c7c5672f5ff7126474715f62ba4 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # The venv's python links to /usr/local/bin/python3, so this stage and the
 # final stage use the same base image and the same /app path.
