@@ -1,8 +1,10 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["config:recommended"],
+  // pinGitHubActionDigests keeps the SHA-pinned actions of the workflows current.
+  extends: ["config:recommended", "helpers:pinGitHubActionDigests"],
+  // A push to develop only runs the checks. A release is a fast-forward of main.
+  baseBranchPatterns: ["develop"],
   timezone: "Asia/Seoul",
-  // Updates land on main: a push there only lints and tests, and a release is a dispatch of image.yml.
   // Branch creation window: Saturday morning, once a week.
   schedule: ["* 6-11 * * 6"],
   dependencyDashboard: { enabled: true },
@@ -18,7 +20,7 @@
     },
     { matchUpdateTypes: ["major"], addLabels: ["major"] },
     {
-      matchUpdateTypes: ["minor", "patch", "digest", "pin"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
       groupName: "non-major",
       automerge: true,
       automergeType: "branch",
@@ -46,6 +48,7 @@
       // A Python minor release can lack wheels for a locked package, and the slim image has no
       // compiler. Its own PR keeps that failure from blocking the non-major group.
       matchDepNames: ["python"],
+      matchUpdateTypes: ["major", "minor"],
       groupName: "python",
       automerge: false,
     },
@@ -54,6 +57,16 @@
       matchManagers: ["pep621"],
       matchDepNames: ["python"],
       enabled: false,
+    },
+  ],
+  customManagers: [
+    {
+      // The tool images that scripts and workflows start with docker run. Their names hold a slash.
+      // A job's container and service images do not, and the github-actions manager moves those.
+      customType: "regex",
+      managerFilePatterns: ["/^scripts/.+\\.sh$/", "/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["(?<depName>[a-z0-9.-]+/[a-z0-9./-]+):(?<currentValue>v?[0-9][\\w.-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      datasourceTemplate: "docker",
     },
   ],
 }
